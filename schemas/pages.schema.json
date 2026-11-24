@@ -1,0 +1,57 @@
+{
+  "type": "array",
+  "items": {
+    "type": "object",
+    "required": [
+      "id",
+      "type",
+      "status",
+      "components"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]+$"
+      },
+      "type": {
+        "enum": [
+          "home",
+          "catalog",
+          "detail",
+          "markets",
+          "market",
+          "about",
+          "resources",
+          "contact",
+          "rfq",
+          "privacy",
+          "terms"
+        ]
+      },
+      "status": {
+        "const": "draft"
+      },
+      "components": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "enum": [
+            "hero",
+            "catalog_grid",
+            "market_grid",
+            "faq",
+            "facts",
+            "content_list",
+            "cta",
+            "contact",
+            "rfq"
+          ]
+        }
+      },
+      "titles": {
+        "type": "object"
+      }
+    }
+  }
+}

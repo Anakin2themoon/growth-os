@@ -1,0 +1,167 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "brand",
+    "locales",
+    "default_locale",
+    "theme",
+    "navigation",
+    "fields",
+    "contact",
+    "rfq_fields",
+    "intent_weights",
+    "publish_gates",
+    "features",
+    "brand_aliases",
+    "settings"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "brand": {
+      "type": "object"
+    },
+    "locales": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+      }
+    },
+    "default_locale": {
+      "type": "string"
+    },
+    "theme": {
+      "type": "object",
+      "required": [
+        "primary",
+        "background",
+        "accent"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "primary": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "background": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "accent": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        }
+      }
+    },
+    "navigation": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "fields": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "key",
+          "type",
+          "labels",
+          "visibility"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "type": {
+            "enum": [
+              "string",
+              "number",
+              "boolean",
+              "enum",
+              "date"
+            ]
+          },
+          "labels": {
+            "type": "object"
+          },
+          "visibility": {
+            "enum": [
+              "public",
+              "private"
+            ]
+          },
+          "unit": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "contact": {
+      "type": "object"
+    },
+    "rfq_fields": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "intent_weights": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 100
+      }
+    },
+    "publish_gates": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "fact_review",
+          "media_rights",
+          "translation_review",
+          "offer_eligibility",
+          "contact_review"
+        ]
+      }
+    },
+    "features": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "portal",
+          "seo",
+          "aeo",
+          "geo",
+          "crm",
+          "authority",
+          "actions",
+          "experiments",
+          "attribution"
+        ]
+      }
+    },
+    "brand_aliases": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "settings": {
+      "type": "object"
+    }
+  }
+}

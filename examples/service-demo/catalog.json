@@ -1,0 +1,15 @@
+[
+  {
+    "id": "sample-item",
+    "names": {
+      "en": "Example service",
+      "ar": "خدمة تجريبية"
+    },
+    "kind": "service",
+    "status": "draft",
+    "attributes": {
+      "capacity": 60
+    },
+    "media": []
+  }
+]

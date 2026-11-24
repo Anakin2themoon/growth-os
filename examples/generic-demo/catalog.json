@@ -1,0 +1,15 @@
+[
+  {
+    "id": "sample-item",
+    "names": {
+      "en": "Example product",
+      "zh": "示例产品"
+    },
+    "kind": "product",
+    "status": "draft",
+    "attributes": {
+      "material": "Example material"
+    },
+    "media": []
+  }
+]

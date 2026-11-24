@@ -1,0 +1,105 @@
+[
+  {
+    "id": "home",
+    "type": "home",
+    "status": "draft",
+    "components": [
+      "hero",
+      "catalog_grid",
+      "market_grid",
+      "facts",
+      "cta"
+    ]
+  },
+  {
+    "id": "catalog",
+    "type": "catalog",
+    "status": "draft",
+    "components": [
+      "catalog_grid",
+      "cta"
+    ]
+  },
+  {
+    "id": "item",
+    "type": "detail",
+    "status": "draft",
+    "components": [
+      "facts",
+      "faq",
+      "cta",
+      "rfq"
+    ]
+  },
+  {
+    "id": "markets",
+    "type": "markets",
+    "status": "draft",
+    "components": [
+      "market_grid",
+      "cta"
+    ]
+  },
+  {
+    "id": "market",
+    "type": "market",
+    "status": "draft",
+    "components": [
+      "facts",
+      "catalog_grid",
+      "faq",
+      "cta"
+    ]
+  },
+  {
+    "id": "about",
+    "type": "about",
+    "status": "draft",
+    "components": [
+      "facts",
+      "contact"
+    ]
+  },
+  {
+    "id": "resources",
+    "type": "resources",
+    "status": "draft",
+    "components": [
+      "content_list",
+      "faq"
+    ]
+  },
+  {
+    "id": "contact",
+    "type": "contact",
+    "status": "draft",
+    "components": [
+      "contact",
+      "rfq"
+    ]
+  },
+  {
+    "id": "rfq",
+    "type": "rfq",
+    "status": "draft",
+    "components": [
+      "rfq"
+    ]
+  },
+  {
+    "id": "privacy",
+    "type": "privacy",
+    "status": "draft",
+    "components": [
+      "facts"
+    ]
+  },
+  {
+    "id": "terms",
+    "type": "terms",
+    "status": "draft",
+    "components": [
+      "facts"
+    ]
+  }
+]

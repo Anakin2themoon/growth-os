@@ -1,0 +1,12 @@
+**
+!Dockerfile
+!requirements.txt
+!growth/
+!growth/**
+!tools/
+!tools/validate_package.py
+!schemas/
+!schemas/**
+!examples/
+!examples/*.zip
+**/__pycache__/

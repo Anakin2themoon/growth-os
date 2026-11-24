@@ -1,0 +1,26 @@
+{
+  "format_version": "1.0",
+  "package_id": "service-demo",
+  "version": "1.0.0",
+  "min_core_version": "7.0.0",
+  "entrypoints": {
+    "site": "site.json",
+    "catalog": "catalog.json",
+    "markets": "markets.json",
+    "questions": "questions.json",
+    "facts": "facts.json",
+    "pages": "pages.json",
+    "keywords": "keywords.csv",
+    "media_sources": "media-sources.csv"
+  },
+  "files": {
+    "catalog.json": "f4eb523dd68fa115eacfe3d1aea1900545e121ce4c025a1438ce005f8c5babe1",
+    "facts.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "keywords.csv": "e3636f0ea08ff186b5efd3e9db90c91ef6f53d2da2f49a351d36b0e9c03f9503",
+    "markets.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "media-sources.csv": "2cfae66317434b9e07b5b588c2fe6e4b7c5b791d77a896044b176d3930dc7742",
+    "pages.json": "acb6fddcab47a5e711dcec42e9cd010a3211646b38d486f69200a7325c3e1a54",
+    "questions.json": "c5bc1de8fb8a933dc3d246a0ae0b9cd1b6b98d3b1ec2474e4a567b46e3db1ab0",
+    "site.json": "e466190153699f6d0406e248e18c4af10d6e2cb92930f2794e5165322ce0aa1c"
+  }
+}

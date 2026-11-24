@@ -1,0 +1,12 @@
+[
+  {
+    "id": "q-01",
+    "locale": "en",
+    "market": "GLOBAL",
+    "item_id": "sample-item",
+    "text": "How can I request a quote for this product?",
+    "source_type": "synthetic_seed",
+    "brand_flag": false,
+    "status": "draft"
+  }
+]

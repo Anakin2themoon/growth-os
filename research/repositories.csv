@@ -1,0 +1,12 @@
+项目,仓库,Star快照（非实时排名）,用途,依赖边界,建议,URL
+OpenSEO,every-app/open-seo,28.5k,综合SEO,DataForSEO或treg；付费数据,独立部署/适配器,https://github.com/every-app/open-seo
+SerpBear,towfiqi/serpbear,2.1k,排名监控,SERP来源或代理成本,参考调度与历史记录,https://github.com/towfiqi/serpbear
+SEOnaut,StJudeWasHere/seonaut,867,技术审计,自托管爬虫及数据库,独立审计适配器,https://github.com/StJudeWasHere/seonaut
+GeoLook,aigclink/geolook,830+,GEO执行闭环,实际依赖待核验,参考任务生命周期,https://github.com/aigclink/geolook
+qiaomu-seo,joeseesun/qiaomu-seo,479,Agent Skill,MIT；非生产服务,开发与审计,https://github.com/joeseesun/qiaomu-seo
+GetCito,ai-search-guru/getcito-worlds-first-open-source-aio-aeo-or-geo-tool,420+,AI搜索优化,依赖和许可文件待复核,候选对照,https://github.com/ai-search-guru/getcito-worlds-first-open-source-aio-aeo-or-geo-tool
+GEO/AEO Tracker,danishashko/geo-aeo-tracker,334,AI监测,MIT；Bright Data/OpenRouter/Gemini按用量,参考数据模型,https://github.com/danishashko/geo-aeo-tracker
+Lighthouse,GoogleChrome/lighthouse,待核验,性能及SEO基础审计,浏览器运行资源,CI单页审计,https://github.com/GoogleChrome/lighthouse
+Unlighthouse,harlan-zw/unlighthouse,4k+（索引）,全站性能审计,浏览器运行资源,按模板抽样,https://github.com/harlan-zw/unlighthouse
+next-seo,garmeeh/next-seo,待核验,Next.js SEO组件,版本兼容性待核验,按需JSON-LD,https://github.com/garmeeh/next-seo
+SiteOne Crawler,janreges/siteone-crawler,974（2026-10索引）,站点爬取与QA,运行资源,备选爬虫,https://github.com/janreges/siteone-crawler

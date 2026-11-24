@@ -1,0 +1,80 @@
+{
+  "brand": {
+    "name": "Example Product",
+    "status": "fictional_demo"
+  },
+  "locales": [
+    "en",
+    "zh"
+  ],
+  "default_locale": "en",
+  "theme": {
+    "primary": "#315A78",
+    "background": "#F7F8FA",
+    "accent": "#DAA54B"
+  },
+  "navigation": [
+    "home",
+    "catalog",
+    "markets",
+    "about",
+    "resources",
+    "contact",
+    "rfq"
+  ],
+  "fields": [
+    {
+      "key": "material",
+      "type": "string",
+      "labels": {
+        "en": "material"
+      },
+      "visibility": "public",
+      "unit": ""
+    }
+  ],
+  "contact": {},
+  "rfq_fields": [
+    "company",
+    "email",
+    "item",
+    "message",
+    "consent"
+  ],
+  "intent_weights": {
+    "purchase_intent": 35,
+    "product_match": 20,
+    "market_match": 15,
+    "order_value": 15,
+    "delivery_feasibility": 10,
+    "demand_evidence": 5
+  },
+  "publish_gates": [
+    "fact_review",
+    "media_rights",
+    "translation_review",
+    "offer_eligibility",
+    "contact_review"
+  ],
+  "features": [
+    "portal",
+    "seo",
+    "aeo",
+    "geo",
+    "crm",
+    "authority",
+    "actions",
+    "experiments",
+    "attribution"
+  ],
+  "brand_aliases": [
+    "Example Product"
+  ],
+  "settings": {
+    "demo_only": true,
+    "outreach_enabled": false,
+    "paid_calls_enabled": false,
+    "auto_publish": false,
+    "industry": "generic-demo"
+  }
+}

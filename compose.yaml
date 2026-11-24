@@ -1,0 +1,18 @@
+services:
+  preview:
+    build: .
+    platform: linux/arm64
+    command: ["--container", "--port", "3000", "--import-package", "examples/generic-demo.zip", "examples/service-demo.zip"]
+    volumes:
+      - preview-data:/app/.runtime
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3000/healthz',timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  preview-data:
