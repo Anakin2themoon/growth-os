@@ -49,6 +49,26 @@ class Store:
             conn.executemany("INSERT INTO assets VALUES (?,?,?)", [(site, path, body) for path, body in figures.items()])
             return site
 
+    def ensure_public_inbox(self, tenant, site):
+        with self.connection() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT tenant,payload FROM sites WHERE id=?", (site,)).fetchone()
+            if conn.execute("SELECT 1 FROM sites WHERE tenant<>? LIMIT 1", (tenant,)).fetchone():
+                raise ValueError("Use a separate database for production inquiries")
+            if row and (row["tenant"] != tenant or row["payload"] != "{}"):
+                raise ValueError("Use a separate database for production inquiries")
+            conn.execute("INSERT OR IGNORE INTO tenants VALUES (?)", (tenant,))
+            conn.execute("INSERT OR IGNORE INTO sites VALUES (?,?,?,?,?,?)",
+                         (site,tenant,site,"inbox","inbox","{}"))
+
+    def inquiry(self, tenant, site, record):
+        with self.connection() as conn:
+            row = conn.execute(
+                "SELECT r.payload FROM records r JOIN sites s ON r.site=s.id "
+                "WHERE s.tenant=? AND r.site=? AND r.kind='inquiries' AND r.id=?", (tenant,site,record)
+            ).fetchone()
+        return json.loads(row["payload"]) if row else None
+
     def sites(self, tenant):
         with self.connection() as conn:
             return [(r["id"], json.loads(r["payload"])["site"]["brand"]["name"])
@@ -68,10 +88,11 @@ class Store:
                                (tenant, site, path)).fetchone()
             return row["body"] if row else None
 
-    def records(self, tenant, site, kind):
+    def records(self, tenant, site, kind, *, include_timestamp=False):
         with self.connection() as conn:
-            return [json.loads(r["payload"]) for r in conn.execute(
-                "SELECT r.payload FROM records r JOIN sites s ON r.site=s.id WHERE s.tenant=? AND r.site=? AND r.kind=? ORDER BY r.rowid DESC",
+            return [dict(json.loads(r["payload"]),received_at=r["created_at"]) if include_timestamp
+                    else json.loads(r["payload"]) for r in conn.execute(
+                "SELECT r.payload,r.created_at FROM records r JOIN sites s ON r.site=s.id WHERE s.tenant=? AND r.site=? AND r.kind=? ORDER BY r.rowid DESC",
                 (tenant, site, kind))]
 
     def add(self, tenant, site, kind, payload, record_id=None):

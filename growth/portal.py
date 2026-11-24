@@ -2,7 +2,9 @@ from html import escape
 from urllib.parse import quote, urlencode, urlsplit
 from uuid import uuid4
 
+from .contact_text import contact_copy
 from .i18n import LABELS, TEXT, translations
+from .public_text import public_copy
 
 
 def h(value):
@@ -13,20 +15,49 @@ def link(url, text, cls=""):
     return f'<a class="{h(cls)}" href="{h(url)}">{h(text)}</a>'
 
 
-def shell(title, content, locale="zh", head="", theme=None):
+def shell(title, content, locale="zh", head="", theme=None, *, surface="portal", indexable=False):
     style = ""
     if theme:
         style = f'<style>:root{{--key:{theme["primary"]};--paper:{theme["background"]};--accent:{theme["accent"]}}}</style>'
     direction = "rtl" if locale.split("-")[0] in {"ar", "fa", "he", "ur"} else "ltr"
+    robots = "" if indexable else '<meta name="robots" content="noindex,nofollow">'
     return f'''<!doctype html><html lang="{h(locale)}" dir="{direction}"><head><meta charset="utf-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
-    <title>{h(title)}</title><link rel="stylesheet" href="/style.css">{style}{head}</head><body>{content}</body></html>'''
+    <meta name="viewport" content="width=device-width,initial-scale=1">{robots}
+    <title>{h(title)}</title><link rel="stylesheet" href="/style.css">{style}{head}</head><body class="{h(surface)}">{content}</body></html>'''
 
 
 def local_name(names, locale):
     if not isinstance(names, dict):
         return str(names or "")
     return names.get(locale) or names.get("en") or names.get("zh") or next(iter(names.values()), "")
+
+
+COMPANY_DOCUMENTS = {
+    "zh": "企业资质", "en": "Company documents", "ru": "Документы компании",
+    "ar": "وثائق الشركة", "hy": "Ընկերության փաստաթղթերը",
+}
+
+
+REFERENCE_ALT = {
+    "en": "Reference photo", "zh": "参考图片", "ru": "Справочное фото",
+    "ar": "صورة مرجعية", "hy": "Տեղեկատու լուսանկար",
+}
+IMAGE_EDIT = {
+    "en": "WebP, display crop", "zh": "WebP 转码，展示裁切", "ru": "WebP, кадрирование",
+    "ar": "WebP، اقتصاص للعرض", "hy": "WebP, ցուցադրման կտրում",
+}
+
+
+def media_link(value):
+    if not isinstance(value, str) or any(ord(char) < 32 for char in value):
+        return ""
+    try:
+        parsed = urlsplit(value)
+        if parsed.scheme == "https" and parsed.hostname and not parsed.username and not parsed.password:
+            return value
+    except ValueError:
+        pass
+    return ""
 
 
 def safe_contact(kind, data):
@@ -44,13 +75,22 @@ def safe_contact(kind, data):
     return ""
 
 
-def render(site_id, data, locale, route, args):
+def render(site_id, data, locale, route, args, *, public=None):
     site = data["site"]
     enabled = [key for key in site["locales"] if key in TEXT]
     if locale not in enabled:
         raise LookupError()
     t = translations(locale)
-    base = f"/preview/{site_id}/{locale}"
+    prefix = "" if public is not None else f"/preview/{site_id}"
+    base = f"{prefix}/{locale}"
+    if public is not None:
+        t.update(public_copy(locale))
+    reply_days = site.get("contact_reply_days") if public is not None else None
+    contact_only = reply_days is not None
+    contact_details = contact_copy(locale,reply_days) if contact_only else {}
+    if contact_only:
+        t.update({key:contact_details[key] for key in ("intro","inquiry_prompt","privacy_body")})
+        t["request"] = t["contact"]
     page, _, entity = route.partition("/")
     page = page or "home"
     blueprint = next((p for p in data["pages"] if p["id"] == page or (page == "detail" and p["type"] == "detail")), None)
@@ -71,13 +111,31 @@ def render(site_id, data, locale, route, args):
     def url(name, values=None):
         return f"{base}/{name}" + ("?" + urlencode(values) if values else "")
 
+    def request_link(values=None, cls=""):
+        return link(url("contact" if contact_only else "rfq",values),t["request"],cls)
+
     def country_name(row):
         return row.get("name_zh", row["country_code"]) if locale == "zh" else row["country_code"]
 
     def picture(item):
         if item and item["media"]:
-            path = quote(item["media"][0]["path"], safe="/")
-            return f'<figure><img src="/media/{site_id}/{path}" alt="{h(local_name(item["names"], locale))}" width="720" height="480"><figcaption>{h(t["reference"])}</figcaption></figure>'
+            photo = item["media"][0]
+            path = quote(photo["path"], safe="/")
+            alt = local_name(photo.get("alt"), locale)
+            if not alt:
+                alt = REFERENCE_ALT.get(locale, REFERENCE_ALT["en"]) if photo.get("reference_scope") == "category" else local_name(item["names"], locale)
+            caption = h(t["reference"])
+            if photo.get("provenance") == "licensed_reference":
+                caption = ""
+                author = photo.get("author", "")
+                license_name = photo.get("license", "")
+                source = media_link(photo.get("source_url"))
+                license_url = media_link(photo.get("license_url"))
+                if author and license_name and source and license_url:
+                    credit = f'{link(source, author)} · {link(license_url, license_name)} · {h(IMAGE_EDIT.get(locale, IMAGE_EDIT["en"]))}'
+                    caption = f'<span class="photo-credit">{credit}</span>'
+            description = f'<figcaption>{caption}</figcaption>' if caption else ""
+            return f'<figure><img src="/media/{site_id}/{path}" alt="{h(alt)}" width="720" height="480">{description}</figure>'
         return f'<div class="placeholder"><span>{h(t["image"])}</span></div>'
 
     def cards(items):
@@ -86,7 +144,7 @@ def render(site_id, data, locale, route, args):
             name = local_name(item["names"], locale)
             candidate = item["attributes"].get(region_field["key"]) if region_field else None
             result.append(f'<article class="card">{picture(item)}<div class="card-body"><h3>{link(url("detail/" + item["id"]), name)}</h3>'
-                          f'<p>{h(candidate or t["no_stock"])}</p>{link(url("rfq", {"item": item["id"]}), t["request"], "small-link")}</div></article>')
+                          f'<p>{h(candidate or t["no_stock"])}</p>{request_link({"item":item["id"]},"small-link")}</div></article>')
         return '<div class="cards">' + ("".join(result) or f'<p>{h(t["empty"])}</p>') + '</div>'
 
     def catalog():
@@ -94,10 +152,10 @@ def render(site_id, data, locale, route, args):
         if page == "detail":
             specs = "".join(f'<dt>{h(local_name(f["labels"], locale))}</dt><dd>{h(current["attributes"][f["key"]])} {h(f.get("unit",""))}</dd>'
                             for f in fields if f["visibility"] == "public" and current["attributes"].get(f["key"]) is not None)
-            return f'<div class="detail">{picture(current)}<div><p>{h(t["no_stock"])}</p><dl>{specs}</dl>{link(url("rfq", {"item":entity}), t["request"], "button")}</div></div>'
+            return f'<div class="detail">{picture(current)}<div><p>{h(t["no_stock"])}</p><dl>{specs}</dl>{request_link({"item":entity},"button")}</div></div>'
         if page == "home":
             with_image = [x for x in items if x["media"]]
-            prioritized = [x for x in items if any(
+            prioritized = [x for x in items if x.get("featured") or any(
                 f["visibility"] == "private" and f["type"] == "number" and x["attributes"].get(f["key"]) == 0 for f in fields)]
             return f'<div class="section-head"><h2>{h(t["featured"])}</h2>{link(url("catalog"),t["browse"],"small-link")}</div>' + cards((prioritized or with_image or items)[:8])
         options = []
@@ -116,11 +174,22 @@ def render(site_id, data, locale, route, args):
         return form + cards(shown)
 
     def rfq():
-        if args.get("saved"):
+        if (public and public.get("receipt")) or (public is None and args.get("saved")):
             return f'<p role="status" class="notice">{h(t["saved"])}</p>'
+        account = ""
+        if public is not None:
+            if not public.get("login_ready"):
+                return f'<p>{h(t["rfq_unavailable"])}</p>'
+            if not public.get("email"):
+                allowed = ("item","destination_country","utm_source","utm_medium","utm_campaign")
+                params = {"locale":locale, **{k:args[k] for k in allowed if k in args}}
+                start = "/auth/google/start?" + urlencode(params)
+                return f'<p>{h(t["rfq_help"])}</p>{link(start,t["sign_in"],"button")}'
+            account = (f'<div class="account"><p>{h(t["signed_in"])} <bdi>{h(public["email"])}</bdi></p>'
+                       f'<form method="post" action="/auth/logout/{locale}"><button>{h(t["sign_out"])}</button></form></div>')
         controls = []
         for field in site["rfq_fields"]:
-            if field not in t:
+            if field not in t or (public is not None and field == "email"):
                 continue
             if field == "consent":
                 controls.append(f'<label class="check"><input type="checkbox" name="consent" value="yes" required>{h(t[field])}</label>')
@@ -143,16 +212,17 @@ def render(site_id, data, locale, route, args):
                 control = f'<input type="{kind}" name="{h(field)}" {checks} {required}>'
             controls.append(f'<label>{h(t[field])}{control}</label>')
         tracking = "".join(f'<input type="hidden" name="{key}" value="{h(args.get(key,"")[:150])}">' for key in ("utm_source","utm_medium","utm_campaign"))
-        return f'<p>{h(t["privacy_body"])}</p><form class="rfq panel" method="post" action="{url("rfq")}"><input type="hidden" name="key" value="{uuid4().hex}">{tracking}{"".join(controls)}<button>{h(t["submit"])}</button></form>'
+        return f'{account}<p>{h(t["privacy_body"])}</p><form class="rfq panel" method="post" action="{url("rfq")}"><input type="hidden" name="key" value="{uuid4().hex}">{tracking}{"".join(controls)}<button>{h(t["submit"])}</button></form>'
 
     def hero():
         photos = [x for x in data["catalog"] if x["media"]]
-        image = picture(photos[0]) if photos else '<div class="hero-pattern" aria-hidden="true"></div>'
-        return f'<section class="hero"><div><h1>{h(brand)}</h1><p>{h(t["intro"])}</p><div class="buttons">{link(url("catalog"),t["browse"],"button")}{link(url("rfq"),t["request"],"button secondary")}</div></div>{image}</section>'
+        image = picture(photos[0]) if photos else ""
+        layout = "hero" if photos else "hero hero-text"
+        return f'<section class="{layout}"><div><h1>{h(brand)}</h1><p>{h(t["intro"])}</p><div class="buttons">{link(url("catalog"),t["browse"],"button")}{request_link(cls="button secondary")}</div></div>{image}</section>'
 
     def market_grid():
         if market:
-            return f'<p>{h(t["market_body"])}</p>{link(url("rfq",{"destination_country":entity}),t["request"],"button")}'
+            return f'<p>{h(t["market_body"])}</p>{request_link({"destination_country":entity},"button")}'
         if not data["markets"]:
             return ""
         if page == "home":
@@ -167,12 +237,38 @@ def render(site_id, data, locale, route, args):
             if target:
                 label = config.get("address", names.get(channel,channel)) if channel == "email" else names.get(channel,channel)
                 links.append(link(target,label,"chip"))
-        return '<div class="markets">' + "".join(links) + '</div>'
+        channels = '<div class="markets">' + "".join(links) + '</div>'
+        if not contact_only or page != "contact":
+            return channels
+        selected = []
+        item = next((x for x in data["catalog"] if x["id"] == args.get("item")),None)
+        destination = next((x for x in data["markets"] if x["country_code"] == args.get("destination_country")),None)
+        if item:
+            selected.append(f'<p><strong>{h(t["item"])}</strong> {h(local_name(item["names"],locale))}</p>')
+        if destination:
+            selected.append(f'<p><strong>{h(t["destination_country"])}</strong> {h(country_name(destination))}</p>')
+        fields = "".join(f'<li>{h(field)}</li>' for field in contact_details["fields"])
+        return (f'{channels}<p class="notice reply-window">{h(contact_details["reply"])}</p>'
+                f'<section class="panel purchase-checklist"><h2>{h(contact_details["heading"])}</h2>'
+                f'{"".join(selected)}<ul>{fields}</ul></section>')
 
     def content_list():
         if page in {"privacy", "terms"}:
             return f'<p>{h(t["privacy_body"])}</p>'
         return f'<article><h2>{h(t["guide"])}</h2><p>{h(t["guide_body"])}</p></article>'
+
+    def documents():
+        if page != "about" or not data.get("company_documents"):
+            return ""
+        cards = []
+        for document in data["company_documents"]:
+            title = local_name(document["labels"],locale)
+            url = f'/media/{site_id}/{quote(document["path"],safe="/")}'
+            cards.append(f'<figure class="credential-card"><a href="{url}">'
+                         f'<img src="{url}" alt="{h(title)}" width="{document["width"]}" height="{document["height"]}">'
+                         f'</a><figcaption>{h(title)}</figcaption></figure>')
+        heading = COMPANY_DOCUMENTS.get(locale,COMPANY_DOCUMENTS["en"])
+        return f'<section class="company-credentials"><h2>{h(heading)}</h2><div class="credential-grid">{"".join(cards)}</div></section>'
 
     def faq():
         items = [x for x in data["questions"] if x["locale"] == locale and (not current or x["item_id"] == entity)]
@@ -180,14 +276,15 @@ def render(site_id, data, locale, route, args):
 
     components = {"hero":hero,"catalog_grid":catalog,"market_grid":market_grid,"contact":contact,
                   "rfq":rfq,"faq":faq,"content_list":content_list,"facts":lambda: f'<p>{h(t["about_body"])}</p>' if page=="about" else "",
-                  "cta":lambda: f'<aside class="callout"><h2>{h(t["inquiry_prompt"])}</h2>{link(url("rfq"),t["request"],"button")}</aside>'}
+                  "cta":lambda: f'<aside class="callout"><h2>{h(t["inquiry_prompt"])}</h2>{request_link(cls="button")}</aside>'}
     title = local_name(current["names"],locale) if current else country_name(market) if market else t.get(page,page)
     body = ""
     if page != "home":
         body = f'<div class="page-head"><h1>{h(title)}</h1></div>'
     if page == "detail" and "catalog_grid" not in blueprint["components"]:
         body += catalog()
-    body += "".join(components[name]() for name in blueprint["components"] if page != "detail" or name != "rfq")
+    body += "".join(components[name]() for name in blueprint["components"] if name != "rfq" or (page != "detail" and not contact_only))
+    body += documents()
     if page in {"privacy", "terms"} and "content_list" not in blueprint["components"]:
         body += content_list()
     if market and "market_grid" not in blueprint["components"]:
@@ -195,8 +292,18 @@ def render(site_id, data, locale, route, args):
     if page == "resources" and region_field:
         body += f'<h2>{h(t["regions"])}</h2>' + catalog()
     nav = "".join(link(url(p),t.get(p,p),"active" if p==page else "") for p in site["navigation"])
-    local_links = "".join(link(f"/preview/{site_id}/{key}/{route or 'home'}",LABELS[key],"active" if key==locale else "") for key in enabled)
+    local_links = "".join(link(f"{prefix}/{key}/{route or 'home'}",LABELS[key],"active" if key==locale else "") for key in enabled)
     footer = f'<footer><strong>{h(brand)}</strong><div>{link(url("privacy"),t["privacy"])} {link(url("contact"),t["contact"])}</div></footer>'
-    top = f'<div class="preview">{h(t["preview"])}</div><header><div class="masthead">{link(url("home"),brand,"brand")}<nav class="languages">{local_links}</nav></div><nav class="main-nav">{nav}</nav></header>'
-    head = f'<meta name="description" content="{h(t["intro"])}"><link rel="canonical" href="{h(url(route or "home"))}">'
-    return shell(f"{brand} · {title}",f"{top}<main>{body}</main>{footer}",locale,head,site["theme"])
+    banner = f'<div class="preview">{h(t["preview"])}</div>' if public is None else ""
+    top = f'{banner}<header><div class="masthead">{link(url("home"),brand,"brand")}<nav class="languages">{local_links}</nav></div><nav class="main-nav">{nav}</nav></header>'
+    canonical = url(route or "home")
+    indexable = public is not None and public.get("indexable", False) and page not in {"rfq","terms"}
+    alternates = ""
+    if indexable:
+        canonical = public["origin"] + canonical
+        for lang in enabled + ["x-default"]:
+            key = site["default_locale"] if lang == "x-default" else lang
+            href = public["origin"] + f"/{key}/{route or 'home'}"
+            alternates += f'<link rel="alternate" hreflang="{h(lang)}" href="{h(href)}">'
+    head = f'<meta name="description" content="{h(t["intro"])}"><link rel="canonical" href="{h(canonical)}">{alternates}'
+    return shell(f"{brand} · {title}",f"{top}<main>{body}</main>{footer}",locale,head,site["theme"],indexable=indexable)

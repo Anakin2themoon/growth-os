@@ -109,13 +109,14 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         pass
 
-    def reply(self, code, body=b"", mime="text/html; charset=utf-8", **headers):
+    def reply(self, code, body=b"", mime="text/html; charset=utf-8", *, indexable=False, **headers):
         if isinstance(body, str):
             body = body.encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("X-Robots-Tag", "noindex, nofollow")
+        if not indexable:
+            self.send_header("X-Robots-Tag", "noindex, nofollow")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "same-origin")
         self.send_header("Cache-Control", "no-store")

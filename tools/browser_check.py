@@ -36,7 +36,22 @@ with sync_playwright() as p:
         page.wait_for_url(re.compile(r"/admin/[^/]+/overview$"))
         site = page.url.split("/")[-2]
         assert [int(x) for x in page.locator(".stats strong").all_text_contents()]==fixture["counts"]
+        expect(page.locator('.admin-sidebar a[aria-current="page"]')).to_have_text("总览")
         page.screenshot(path=args.output / "operations-zh.png")
+        page.set_viewport_size({"width":390,"height":844})
+        page.locator(".mobile-nav summary").click()
+        page.locator(".mobile-nav").get_by_role("link",name="目录与产区").click()
+        page.wait_for_url("**/catalog")
+        expect(page.locator("h1")).to_have_text("目录与产区")
+        assert page.evaluate("document.documentElement.scrollWidth") <= 390
+        page.screenshot(path=args.output / "operations-catalog-390.png")
+        page.locator(".site-menu summary").click()
+        page.locator(".site-menu").get_by_role("link",name="Example Service").click()
+        page.wait_for_url("**/service-demo/catalog")
+        expect(page.locator(".site-menu summary")).to_contain_text("Example Service")
+        page.set_viewport_size({"width":1440,"height":1000})
+        page.goto(f"{args.base}/admin/{site}/catalog")
+        page.screenshot(path=args.output / "operations-catalog.png")
         for locale in fixture["locales"]:
             for width in (1440,390):
                 page.set_viewport_size({"width":width,"height":1000 if width==1440 else 844})

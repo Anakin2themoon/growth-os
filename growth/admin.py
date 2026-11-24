@@ -1,8 +1,7 @@
 from collections import Counter
-from urllib.parse import urlsplit
 
 from .measure import aggregate_geo, citation_domain
-from .portal import h, link, shell
+from .portal import h, link, local_name, shell
 
 TABS = {
     "overview":"总览", "import":"方案导入", "catalog":"目录与产区", "markets":"市场", "media_sources":"素材版权",
@@ -10,6 +9,13 @@ TABS = {
     "content":"内容工作台", "actions":"行动中心", "experiments":"实验", "authority":"行业外链",
     "inquiries":"询盘 CRM", "companies":"客户开发", "orders":"收入归因", "system":"系统与预算",
 }
+NAV_GROUPS = (
+    ("工作台", ("overview", "actions", "experiments")),
+    ("站点管理", ("import", "catalog", "markets", "media_sources", "content")),
+    ("搜索与获客", ("keywords", "search_metrics", "questions", "intent", "geo", "sources", "authority")),
+    ("销售运营", ("inquiries", "companies", "orders")),
+    ("设置", ("system",)),
+)
 WORKFLOW = {
     "content":{"draft":("review","提交审核"),"review":("approved_preview","通过预览审核"),"approved_preview":("draft","撤回审核")},
     "actions":{"open":("approved","批准"),"approved":("done","标记完成"),"done":("verified","标记复核完成")},
@@ -27,13 +33,13 @@ FORMS = {
 }
 
 
-def table(rows, columns):
+def table(rows, columns, css=""):
     if not rows:
         return '<p class="panel">暂无记录</p>'
     headings = "".join(f"<th>{h(label)}</th>" for _, label in columns)
     values = "".join("<tr>" + "".join(f"<td>{h(row.get(key, '') if row.get(key) is not None else '待核验')}</td>"
                                      for key, _ in columns) + "</tr>" for row in rows)
-    return f'<div class="panel table-wrap"><table><thead><tr>{headings}</tr></thead><tbody>{values}</tbody></table></div>'
+    return f'<div class="panel table-wrap {h(css)}"><table><thead><tr>{headings}</tr></thead><tbody>{values}</tbody></table></div>'
 
 
 def dashboard(store, tenant, site_id, tab, notice, token):
@@ -45,9 +51,12 @@ def dashboard(store, tenant, site_id, tab, notice, token):
         raise LookupError()
     brand = data["site"]["brand"]["name"] if data else "Growth OS"
     base = f"/admin/{picked}"
-    site_links = "".join(link(f"/admin/{sid}/{tab}", name, "active" if sid==picked else "") for sid,name in sites)
-    tab_links = "".join(link(f"{base}/{key}",label,"active" if key==tab else "") for key,label in TABS.items()) if data else ""
-    body = f'<div class="page-head"><h1>{h(TABS.get(tab,"方案导入"))}</h1></div>'
+    page_title = TABS.get(tab, "方案导入") if data else TABS["import"]
+    heading = f'<h1>{h(page_title)}</h1>'
+    if data and tab == "overview":
+        preview_url = f'/preview/{picked}/{data["site"]["default_locale"]}/home'
+        heading += link(preview_url, "打开门户预览", "button")
+    body = f'<div class="page-head">{heading}</div>'
     if notice:
         body += f'<p class="notice" role="status">{h(notice)}</p>'
     if not data or tab == "import":
@@ -55,12 +64,29 @@ def dashboard(store, tenant, site_id, tab, notice, token):
     elif tab == "overview":
         counts = [(len(data["catalog"]),"目录条目"),(len(data["markets"]),"目标市场"),
                   (len(data["questions"]),"采购问题种子"),(len(data["site"]["locales"]),"语言配置")]
-        body += '<div class="stats">' + "".join(f'<div class="panel"><strong>{n}</strong>{label}</div>' for n,label in counts) + '</div>'
-        body += link(f'/preview/{picked}/{data["site"]["default_locale"]}/home',"打开门户预览","button")
+        body += '<dl class="stats">' + "".join(f'<div><dt>{label}</dt><dd><strong>{n}</strong></dd></div>' for n,label in counts) + '</dl>'
+        recent = store.records(tenant, picked, "inquiries")[:5]
+        body += f'<section class="admin-section"><div class="section-head"><h2>最近询盘</h2>{link(base + "/inquiries", "查看全部")}</div>'
+        body += table(recent, [("company","公司"),("item","条目"),("destination_country","市场"),("source","来源"),("status","状态")]) + '</section>'
     elif tab == "catalog":
-        rows = [dict(x,name=x["names"].get("zh",x["names"].get("en",x["id"]))) for x in data["catalog"]]
-        body += table(rows,[("id","标识"),("name","名称"),("kind","类别"),("attributes","动态字段")])
-        fields = ", ".join(f["key"] for f in data["site"]["fields"])
+        definitions = data["site"]["fields"]
+        rows = []
+        for item in data["catalog"]:
+            attributes = item["attributes"]
+            details = []
+            for field in definitions:
+                value = attributes.get(field["key"])
+                if value is not None and value != "":
+                    label = local_name(field["labels"], "zh") or field["key"]
+                    unit = field.get("unit", "")
+                    details.append(f"{label}：{value} {unit}".rstrip())
+            rows.append({
+                "id":item["id"], "name":local_name(item["names"], "zh"),
+                "kind":{"product":"产品", "service":"服务"}.get(item["kind"], item["kind"]),
+                "attributes":"\n".join(details) or "待补充",
+            })
+        body += table(rows,[("name","名称"),("id","标识"),("kind","类别"),("attributes","动态字段")], "catalog-table")
+        fields = ", ".join(f["key"] for f in definitions)
         body += f'<form class="panel stack" method="post">{hidden}<h2>新增目录候选</h2><p>可填字段：{h(fields)}</p><label>候选 JSON<textarea name="data" required placeholder="{{&quot;slug&quot;:&quot;candidate&quot;,&quot;kind&quot;:&quot;product&quot;,&quot;names&quot;:{{&quot;zh&quot;:&quot;名称&quot;}},&quot;attributes&quot;:{{}}}}"></textarea></label><button>保存草稿</button></form>'
     elif tab in {"markets","questions","keywords","media_sources"}:
         layouts = {
@@ -96,5 +122,25 @@ def dashboard(store, tenant, site_id, tab, notice, token):
                     body += f'<form class="panel stack" method="post">{hidden}<strong>{h(row["title"])}</strong><input type="hidden" name="record" value="{h(row["id"])}"><input type="hidden" name="state" value="{h(current)}"><button>{h(step[1])}</button></form>'
         sample, label = FORMS[tab]
         body += f'<form class="panel stack" method="post">{hidden}<label>记录 JSON<textarea name="data" placeholder="{h(sample)}" required></textarea></label><button>{label}</button></form>'
-    top = f'<div class="preview">Growth OS · 隔离测试环境</div><header><div class="masthead">{link("/admin","Growth OS","brand")}{link("/","预览主页")}</div><nav class="tabs">{site_links}{link("/admin/"+picked+"/import" if picked else "/admin","导入方案")}</nav><nav class="tabs">{tab_links}</nav></header>'
-    return shell(f"{brand} · {TABS.get(tab,'方案导入')}", f"{top}<main>{body}</main>")
+    site_menu = ""
+    if sites:
+        site_links = "".join(
+            f'<a href="/admin/{h(sid)}/{h(tab)}"{" aria-current=true" if sid == picked else ""}>{h(name)}</a>'
+            for sid, name in sites
+        )
+        site_menu = f'<details class="site-menu"><summary>{h(brand)} <span class="visually-hidden">切换站点</span></summary><nav aria-label="切换站点">{site_links}</nav></details>'
+    groups = []
+    for section, keys in NAV_GROUPS:
+        entries = []
+        for key in keys if data else ("import",) if section == "站点管理" else ():
+            current = ' aria-current="page"' if key == tab or not data else ""
+            href = f"{base}/{key}" if data else "/admin"
+            entries.append(f'<a href="{h(href)}"{current}>{TABS[key]}</a>')
+        if entries:
+            groups.append(f'<div class="nav-group"><span>{section}</span>{"".join(entries)}</div>')
+    nav = f'<nav class="admin-nav" aria-label="运营模块">{"".join(groups)}</nav>'
+    sidebar = f'<aside class="admin-sidebar">{link("/admin","Growth OS","admin-brand")}{nav}</aside>'
+    mobile = f'<details class="mobile-nav"><summary>模块菜单</summary>{nav}</details>'
+    toolbar = f'<header class="admin-toolbar">{mobile}{site_menu}<div class="admin-tools"><span>本地预览</span>{link("/", "预览主页")}</div></header>'
+    layout = f'<div class="admin-layout">{sidebar}<div class="admin-workspace">{toolbar}<main id="admin-main">{body}</main></div></div>'
+    return shell(f"{brand} · {page_title}", layout, surface="admin")

@@ -1,0 +1,124 @@
+import base64
+import http.client
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+from urllib.parse import parse_qs, urlencode, urlsplit
+
+from growth.google_login import GoogleLogin
+from growth.packages import read_package
+from growth.public import PublicHandler, StaffHandler, TENANT
+from growth.server import PreviewServer
+from growth.store import Store
+
+
+class PublicTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.store = Store(Path(temp.name) / "inbox.sqlite")
+        self.store.ensure_public_inbox(TENANT, "generic-demo")
+        _, data, _, _ = read_package(Path("examples/generic-demo.zip").read_bytes())
+        data["questions"] = []
+        self.release = SimpleNamespace(site="generic-demo",locales=("en","zh"),data=data,
+                                       pages={"home","privacy","catalog","contact","resources"},items={"sample-item"},
+                                       markets=set(),figures={},contact_only=False)
+        self.server = self.listen(PublicHandler)
+        self.server.origin = "https://example.invalid"
+        self.server.host = "example.invalid"
+        self.server.indexable = True
+        self.server.login = GoogleLogin(self.store,self.server.origin,"fixture","fixture")
+
+    def listen(self, handler):
+        server = PreviewServer(("127.0.0.1",0),handler)
+        server.store, server.release, server.inbox_tenant = self.store,self.release,TENANT
+        worker = threading.Thread(target=server.serve_forever,daemon=True)
+        worker.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return server
+
+    def call(self, method, path, *, server=None, body=None, **headers):
+        server = server or self.server
+        request = http.client.HTTPConnection("127.0.0.1",server.server_port,timeout=5)
+        headers.setdefault("Host",getattr(server,"host",f"127.0.0.1:{server.server_port}"))
+        try:
+            request.request(method,path,body,headers)
+            response = request.getresponse()
+            return response.status,dict(response.getheaders()),response.read().decode()
+        finally:
+            request.close()
+
+    def test_public_pages_exclude_preview_routes(self):
+        for path in ("/admin","/preview/generic-demo/en/home","/en/item","/en/terms"):
+            self.assertEqual(self.call("GET",path)[0],404)
+        status, headers, html = self.call("GET","/en/home")
+        self.assertEqual(status,200)
+        self.assertNotIn("X-Robots-Tag",headers)
+        self.assertNotIn("Draft content",html)
+        self.assertIn('hreflang="zh"',html)
+        self.assertIn('href="https://example.invalid/en/home"',html)
+        self.assertEqual(self.call("GET","/en/rfq")[1]["X-Robots-Tag"],"noindex, nofollow")
+        self.assertIn("Sign in with Google",self.call("GET","/en/rfq")[2])
+
+    def test_google_state_verified_email_and_inbox(self):
+        _, headers, _ = self.call("GET","/auth/google/start?locale=en&item=sample-item")
+        oauth = parse_qs(urlsplit(headers["Location"]).query)
+        state = oauth["state"][0]
+        flow_cookie = headers["Set-Cookie"].split(";")[0]
+        self.assertEqual(oauth["code_challenge_method"],["S256"])
+        self.assertIn("Secure",headers["Set-Cookie"])
+        callback = "/auth/google/callback?" + urlencode(dict(code="fixture",state=state))
+        self.assertEqual(self.call("GET",callback)[0],400)
+        with patch.object(GoogleLogin,"verified_identity",return_value=("buyer@example.invalid","buyer-subject")):
+            status, headers, _ = self.call("GET",callback,Cookie=flow_cookie)
+            self.assertEqual(status,303)
+            self.assertEqual(headers["Location"],"/en/rfq?item=sample-item")
+        self.assertEqual(self.call("GET",callback,Cookie=flow_cookie)[0],400)
+        cookie = headers["Set-Cookie"].split(";")[0]
+        with self.store.connection() as db:
+            account = db.execute("SELECT email FROM google_buyers WHERE subject=?",("buyer-subject",)).fetchone()
+        self.assertEqual(account["email"],"buyer@example.invalid")
+        form = urlencode(dict(key="a"*32,company="Fixture",item="sample-item",message="Requested details",consent="yes"))
+        inputs = {"Origin":self.server.origin,"Content-Type":"application/x-www-form-urlencoded"}
+        self.assertEqual(self.call("POST","/en/rfq",body=form,**inputs)[0],401)
+        self.assertEqual(self.call("POST","/en/rfq",body=form,Cookie=cookie)[0],403)
+        status, headers, _ = self.call("POST","/en/rfq",body=form,Cookie=cookie,**inputs)
+        self.assertEqual(status,303)
+        self.assertEqual(self.call("POST","/en/rfq",body=form,Cookie=cookie,**inputs)[0],303)
+        self.assertIn("Your inquiry has been received.",self.call("GET",headers["Location"],Cookie=cookie)[2])
+        self.assertNotIn("Your inquiry has been received.",self.call("GET",headers["Location"])[2])
+        rows = self.store.records(TENANT,self.release.site,"inquiries")
+        self.assertEqual([(x["email"],x["message"],x["status"]) for x in rows],
+                         [("buyer@example.invalid","Requested details","received")])
+        staff = self.listen(StaffHandler)
+        staff.staff_auth = "Basic " + base64.b64encode(b"operator:fixture").decode()
+        self.assertEqual(self.call("GET","/",server=staff)[0],401)
+        self.assertIn("Requested details",self.call("GET","/",server=staff,Authorization=staff.staff_auth)[2])
+
+    def test_contact_only_uses_one_entry_point(self):
+        self.release.contact_only = True
+        self.server.login = None
+        site = self.release.data["site"]
+        site["contact_reply_days"] = [1,2]
+        site["navigation"] = [page for page in site["navigation"] if page != "rfq"]
+        status, headers, _ = self.call("GET","/en/rfq?item=sample-item")
+        self.assertEqual((status,headers["Location"]),(308,"/en/contact?item=sample-item"))
+        html = self.call("GET",headers["Location"])[2]
+        self.assertIn("What to include in your message",html)
+        self.assertIn("1–2 business days",html)
+        self.assertNotIn('class="rfq panel"',html)
+        self.assertNotIn("Sign in with Google",html)
+        catalog = self.call("GET","/en/catalog")[2]
+        self.assertIn('/en/contact?item=sample-item',catalog)
+        self.assertNotIn('/en/rfq',catalog)
+        self.assertEqual(self.call("POST","/en/rfq",Origin=self.server.origin)[0],404)
+
+    def test_no_preview_records_in_production(self):
+        db = Store(self.store.path.with_name("preview.sqlite"))
+        db.import_package("local-preview",Path("examples/generic-demo.zip").read_bytes())
+        with self.assertRaises(ValueError):
+            db.ensure_public_inbox(TENANT,"generic-demo")
