@@ -18,6 +18,7 @@ from . import admin, portal
 from .google_login import GoogleLogin
 from .i18n import TEXT
 from .packages import read_package
+from .search_content import GUIDE, eligible, load_search_content
 from .server import Handler, PreviewServer, require
 from .store import Store
 
@@ -114,13 +115,19 @@ class Release:
         self.items = {row["id"] for row in catalog}
         self.markets = {row["country_code"] for row in data["markets"]}
         self.pages = {row["id"] for row in data["pages"]} - {"item","market","rfq","terms"}
+        self.data["search"] = load_search_content(path.parent,config.get("search_content"),self.locales,self.standard_paths)
+
+    @property
+    def standard_paths(self):
+        return self.pages | {"detail/" + item for item in self.items} | {"market/" + code for code in self.markets}
 
     def sitemap(self, origin):
-        paths = sorted(self.pages) + ["detail/" + item for item in sorted(self.items)]
-        paths.extend("market/" + code for code in sorted(self.markets))
-        locations = "".join(f"<url><loc>{escape(origin + '/' + locale + '/' + path)}</loc></url>"
-                            for locale in self.locales for path in paths)
-        return '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + locations + "</urlset>"
+        urls = []
+        for locale in self.locales:
+            guides = {route for route in self.data.get("search",{}).get(locale,{}) if GUIDE.fullmatch(route)}
+            urls.extend(f"<url><loc>{escape(origin + '/' + locale + '/' + path)}</loc></url>"
+                        for path in sorted(self.standard_paths | guides) if eligible(self.data,locale,path))
+        return '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(urls) + "</urlset>"
 
 
 class PublicHandler(Handler):
@@ -171,7 +178,8 @@ class PublicHandler(Handler):
         name, _, entity = page.partition("/")
         if not (page in release.pages | {"rfq"}
                 or (name == "detail" and entity in release.items)
-                or (name == "market" and entity in release.markets)):
+                or (name == "market" and entity in release.markets)
+                or (GUIDE.fullmatch(page) and page in release.data.get("search",{}).get(locale,{}))):
             raise LookupError()
         if len(route) == 1:
             return self.reply(302,Location=f"/{locale}/home")
@@ -185,7 +193,7 @@ class PublicHandler(Handler):
                     row = server.store.inquiry(server.inbox_tenant,release.site,ticket)
                     context["receipt"] = bool(row and row.get("google_subject") == identity["subject"])
         html = portal.render(release.site,release.data,locale,page,args,public=context)
-        return self.reply(200,html,indexable=server.indexable and page not in {"rfq","terms"})
+        return self.reply(200,html,indexable=server.indexable and eligible(release.data,locale,page))
 
     def do_POST(self):
         server, release = self.server, self.server.release

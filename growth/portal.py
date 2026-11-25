@@ -1,3 +1,4 @@
+import json
 from html import escape
 from urllib.parse import quote, urlencode, urlsplit
 from uuid import uuid4
@@ -5,6 +6,7 @@ from uuid import uuid4
 from .contact_text import contact_copy
 from .i18n import LABELS, TEXT, translations
 from .public_text import public_copy
+from .search_content import GUIDE, eligible
 
 
 def h(value):
@@ -91,9 +93,14 @@ def render(site_id, data, locale, route, args, *, public=None):
     if contact_only:
         t.update({key:contact_details[key] for key in ("intro","inquiry_prompt","privacy_body")})
         t["request"] = t["contact"]
+    route = route or "home"
+    localized = data.get("search",{}).get(locale,{})
+    search_entry = localized.get(route,{})
     page, _, entity = route.partition("/")
     page = page or "home"
     blueprint = next((p for p in data["pages"] if p["id"] == page or (page == "detail" and p["type"] == "detail")), None)
+    if GUIDE.fullmatch(route) and search_entry:
+        blueprint = {"components":["cta"]}
     brand = site["brand"]["name"]
     if not blueprint:
         raise LookupError()
@@ -115,7 +122,12 @@ def render(site_id, data, locale, route, args, *, public=None):
         return link(url("contact" if contact_only else "rfq",values),t["request"],cls)
 
     def country_name(row):
-        return row.get("name_zh", row["country_code"]) if locale == "zh" else row["country_code"]
+        market_entry = localized.get("market/" + row["country_code"],{})
+        return market_entry.get("label") or (row.get("name_zh",row["country_code"]) if locale == "zh" else row["country_code"])
+
+    def product_name(item):
+        entry = localized.get("detail/" + item["id"], {})
+        return entry.get("label") or local_name(item["names"], locale)
 
     def picture(item):
         if item and item["media"]:
@@ -123,7 +135,7 @@ def render(site_id, data, locale, route, args, *, public=None):
             path = quote(photo["path"], safe="/")
             alt = local_name(photo.get("alt"), locale)
             if not alt:
-                alt = REFERENCE_ALT.get(locale, REFERENCE_ALT["en"]) if photo.get("reference_scope") == "category" else local_name(item["names"], locale)
+                alt = REFERENCE_ALT.get(locale, REFERENCE_ALT["en"]) if photo.get("reference_scope") == "category" else product_name(item)
             caption = h(t["reference"])
             if photo.get("provenance") == "licensed_reference":
                 caption = ""
@@ -141,13 +153,15 @@ def render(site_id, data, locale, route, args, *, public=None):
     def cards(items):
         result = []
         for item in items:
-            name = local_name(item["names"], locale)
+            name = product_name(item)
             candidate = item["attributes"].get(region_field["key"]) if region_field else None
             result.append(f'<article class="card">{picture(item)}<div class="card-body"><h3>{link(url("detail/" + item["id"]), name)}</h3>'
                           f'<p>{h(candidate or t["no_stock"])}</p>{request_link({"item":item["id"]},"small-link")}</div></article>')
         return '<div class="cards">' + ("".join(result) or f'<p>{h(t["empty"])}</p>') + '</div>'
 
     def catalog():
+        if page == "market" and search_entry:
+            return link(url("catalog"),t["browse"],"small-link")
         items = data["catalog"]
         if page == "detail":
             specs = "".join(f'<dt>{h(local_name(f["labels"], locale))}</dt><dd>{h(current["attributes"][f["key"]])} {h(f.get("unit",""))}</dd>'
@@ -277,12 +291,18 @@ def render(site_id, data, locale, route, args, *, public=None):
     components = {"hero":hero,"catalog_grid":catalog,"market_grid":market_grid,"contact":contact,
                   "rfq":rfq,"faq":faq,"content_list":content_list,"facts":lambda: f'<p>{h(t["about_body"])}</p>' if page=="about" else "",
                   "cta":lambda: f'<aside class="callout"><h2>{h(t["inquiry_prompt"])}</h2>{request_link(cls="button")}</aside>'}
-    title = local_name(current["names"],locale) if current else country_name(market) if market else t.get(page,page)
+    title = search_entry.get("heading") or (
+        product_name(current) if current else country_name(market) if market else t.get(page,page))
     body = ""
     if page != "home":
         body = f'<div class="page-head"><h1>{h(title)}</h1></div>'
     if page == "detail" and "catalog_grid" not in blueprint["components"]:
         body += catalog()
+    sections = search_entry.get("sections",[])
+    if sections:
+        body += '<div class="search-content">' + "".join(
+            f'<section><h2>{h(section["heading"])}</h2><p>{h(section["body"])}</p></section>' for section in sections
+        ) + '</div>'
     body += "".join(components[name]() for name in blueprint["components"] if name != "rfq" or (page != "detail" and not contact_only))
     body += documents()
     if page in {"privacy", "terms"} and "content_list" not in blueprint["components"]:
@@ -291,19 +311,46 @@ def render(site_id, data, locale, route, args, *, public=None):
         body += market_grid()
     if page == "resources" and region_field:
         body += f'<h2>{h(t["regions"])}</h2>' + catalog()
+    related = search_entry.get("links",[])
+    if related:
+        body += f'<section class="search-related"><h2>{h(t["resources"])}</h2><ul>' + "".join(
+            f'<li>{link(url(target),localized.get(target,{}).get("heading") or t.get(target,target))}</li>'
+            for target in related
+        ) + '</ul></section>'
+    sources = search_entry.get("sources",[])
+    if sources:
+        body += '<ul class="search-sources">' + "".join(
+            f'<li>{link(source["url"],source["label"])}</li>' for source in sources) + '</ul>'
     nav = "".join(link(url(p),t.get(p,p),"active" if p==page else "") for p in site["navigation"])
-    local_links = "".join(link(f"{prefix}/{key}/{route or 'home'}",LABELS[key],"active" if key==locale else "") for key in enabled)
+    localized_groups = [key for key in enabled if page!="guide" or route in data.get("search",{}).get(key,{})]
+    local_links = "".join(link(f"{prefix}/{key}/{route}",LABELS[key],"active" if key==locale else "") for key in localized_groups)
     footer = f'<footer><strong>{h(brand)}</strong><div>{link(url("privacy"),t["privacy"])} {link(url("contact"),t["contact"])}</div></footer>'
     banner = f'<div class="preview">{h(t["preview"])}</div>' if public is None else ""
     top = f'{banner}<header><div class="masthead">{link(url("home"),brand,"brand")}<nav class="languages">{local_links}</nav></div><nav class="main-nav">{nav}</nav></header>'
     canonical = url(route or "home")
-    indexable = public is not None and public.get("indexable", False) and page not in {"rfq","terms"}
+    indexable = public is not None and public.get("indexable", False) and eligible(data,locale,route)
     alternates = ""
-    if indexable:
+    if public is not None:
         canonical = public["origin"] + canonical
-        for lang in enabled + ["x-default"]:
-            key = site["default_locale"] if lang == "x-default" else lang
-            href = public["origin"] + f"/{key}/{route or 'home'}"
+    if indexable:
+        indexed_locales = [key for key in localized_groups if eligible(data,key,route)]
+        default = site["default_locale"]
+        alternate_routes = [(key,key) for key in indexed_locales]
+        if default in indexed_locales:
+            alternate_routes.append(("x-default",default))
+        for lang,key in alternate_routes:
+            href = public["origin"] + f"/{key}/{route}"
             alternates += f'<link rel="alternate" hreflang="{h(lang)}" href="{h(href)}">'
-    head = f'<meta name="description" content="{h(t["intro"])}"><link rel="canonical" href="{h(canonical)}">{alternates}'
-    return shell(f"{brand} · {title}",f"{top}<main>{body}</main>{footer}",locale,head,site["theme"],indexable=indexable)
+        if page in {"detail","market","guide"}:
+            parent = {"detail":"catalog","market":"markets","guide":"resources"}[page]
+            crumbs = {"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[
+                {"@type":"ListItem","position":1,"name":t["home"],"item":public["origin"]+url("home")},
+                {"@type":"ListItem","position":2,"name":t[parent],"item":public["origin"]+url(parent)},
+                {"@type":"ListItem","position":3,"name":title,"item":canonical},
+            ]}
+            payload = json.dumps(crumbs,ensure_ascii=False).replace("<","\\u003c")
+            alternates += f'<script type="application/ld+json">{payload}</script>'
+    description = search_entry.get("description",t["intro"])
+    head = f'<meta name="description" content="{h(description)}"><link rel="canonical" href="{h(canonical)}">{alternates}'
+    return shell(f'{search_entry.get("title", title)} | {brand}' if search_entry else f"{brand} · {title}",
+                 f"{top}<main>{body}</main>{footer}",locale,head,site["theme"],indexable=indexable)

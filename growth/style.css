@@ -319,3 +319,10 @@ summary { cursor: pointer; }
   .admin .stats > div:nth-child(2n) { border-inline-end: 0; }
   .admin .stats > div:nth-child(-n + 2) { border-bottom: 1px solid var(--line); }
 }
+
+.search-content { display: grid; gap: 14px; max-width: 78ch; margin-block: 18px; }
+.search-content h2 { margin-bottom: 5px; }
+.search-content p { margin-block: 0; }
+.search-related { margin-block: 20px; }
+.search-related ul, .search-sources { padding-inline-start: 1.35em; }
+.search-related a, .search-sources a { text-decoration: underline; text-underline-offset: 3px; }
