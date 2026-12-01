@@ -360,7 +360,13 @@ def render(site_id, data, locale, route, args, *, public=None):
         local_links.append(f'<a lang="{h(key)}"{current} href="{h(path)}">{h(LABELS[key])}</a>')
     footer = f'<footer><strong>{h(brand)}</strong><div>{link(url("privacy"),t["privacy"])} {link(url("contact"),t["contact"])}</div></footer>'
     banner = f'<div class="preview">{h(t["preview"])}</div>' if public is None else ""
-    language_nav = f'<nav class="languages" aria-label="{h(LANGUAGE_NAV[locale])}">{"".join(local_links)}</nav>'
+    language_label = h(LANGUAGE_NAV[locale])
+    current_language = h(LABELS[locale])
+    language_nav = (
+        f'<details class="languages"><summary aria-label="{language_label} · {current_language}">'
+        f'{current_language}</summary><nav class="language-options" aria-label="{language_label}">'
+        f'{"".join(local_links)}</nav></details>'
+    )
     top = f'{banner}<header><div class="masthead">{link(url("home"),brand,"brand")}{language_nav}</div><nav class="main-nav">{nav}</nav></header>'
     canonical = url(route or "home")
     indexable = public is not None and public.get("indexable", False) and eligible(data,locale,route)
