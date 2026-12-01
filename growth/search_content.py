@@ -6,6 +6,8 @@ from urllib.parse import urlsplit
 
 GUIDE = re.compile(r"guide/[a-z0-9][a-z0-9-]{1,79}\Z")
 YANDEX_FILE = re.compile(r"yandex_([0-9a-f]{16})\.html\Z")
+BING_FILE = "BingSiteAuth.xml"
+BING_XML = re.compile(rb'<\?xml version="1\.0"\?>\s*<users>\s*<user>[0-9A-Fa-f]{32}</user>\s*</users>')
 VERIFICATION_ENV = {
     "google-site-verification": "GROWTH_GOOGLE_SITE_VERIFICATION",
     "msvalidate.01": "GROWTH_BING_SITE_VERIFICATION",
@@ -27,23 +29,35 @@ def search_settings(environ):
     return tags, indexnow
 
 
-def load_yandex_verification(root, filename):
-    if filename is None:
-        return {}
-    match = YANDEX_FILE.fullmatch(filename) if isinstance(filename, str) else None
-    if not match:
-        raise ValueError("Invalid Yandex verification filename")
+def read_verification_file(root, filename):
     directory = root.resolve() / "webmaster-verification"
     path = (directory / filename).resolve()
     if path.parent != directory or path.stat().st_size > 2048:
-        raise ValueError("Invalid Yandex verification file path or size")
-    raw = path.read_bytes()
-    token = match[1].encode("ascii")
-    template = (b'<html> <head> <meta http-equiv="Content-Type" content="text/html; charset=UTF-8"> '
-                b'</head> <body>Verification: ' + token + b'</body> </html>')
-    if re.sub(rb"\s+", b" ", raw.strip()) != template:
-        raise ValueError("Invalid Yandex verification file content")
-    return {filename: raw}
+        raise ValueError("Invalid verification file path or size")
+    return path.read_bytes()
+
+
+def load_webmaster_verification(root, *, yandex=None, bing=None):
+    proofs = {}
+    if yandex is not None:
+        match = YANDEX_FILE.fullmatch(yandex) if isinstance(yandex, str) else None
+        if not match:
+            raise ValueError("Invalid Yandex verification filename")
+        raw = read_verification_file(root, yandex)
+        token = match[1].encode("ascii")
+        template = (b'<html> <head> <meta http-equiv="Content-Type" content="text/html; charset=UTF-8"> '
+                    b'</head> <body>Verification: ' + token + b'</body> </html>')
+        if re.sub(rb"\s+", b" ", raw.strip()) != template:
+            raise ValueError("Invalid Yandex verification file content")
+        proofs[yandex] = raw
+    if bing is not None:
+        if bing != BING_FILE:
+            raise ValueError("Invalid Bing verification filename")
+        raw = read_verification_file(root, bing)
+        if not BING_XML.fullmatch(raw.strip()):
+            raise ValueError("Invalid Bing verification file content")
+        proofs[bing] = raw
+    return proofs
 
 
 def load_search_content(root, descriptor, locales, pages):

@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 from growth.google_login import GoogleLogin
 from growth.packages import read_package
 from growth.public import PublicHandler, StaffHandler, TENANT
-from growth.search_content import load_yandex_verification, search_settings
+from growth.search_content import load_webmaster_verification, search_settings
 from growth.server import PreviewServer
 from growth.store import Store
 
@@ -142,16 +142,37 @@ class PublicTests(unittest.TestCase):
             directory.mkdir()
             path = directory / filename
             path.write_bytes(html.encode())
-            self.release.verification_files = load_yandex_verification(root, filename)
+            self.release.verification_files = load_webmaster_verification(root, yandex=filename)
             with self.assertRaises(ValueError):
-                load_yandex_verification(root, "../" + filename)
+                load_webmaster_verification(root, yandex="../" + filename)
             path.write_bytes(html.replace("Verification:", "Different:").encode())
             with self.assertRaises(ValueError):
-                load_yandex_verification(root, filename)
+                load_webmaster_verification(root, yandex=filename)
         status, headers, body = self.call("GET", "/" + filename)
         self.assertEqual((status, body), (200, html))
         self.assertEqual(headers["Cache-Control"], "public, no-transform")
         self.assertEqual(self.call("GET", "/yandex_ffffffffffffffff.html")[0], 404)
+        self.server.indexable = False
+        self.assertEqual(self.call("GET", "/" + filename)[0], 404)
+
+    def test_bing_root_verification_file(self):
+        filename = "BingSiteAuth.xml"
+        xml = '<?xml version="1.0"?>\n<users>\n\t<user>' + "0" * 32 + '</user>\n</users>'
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            directory = root / "webmaster-verification"
+            directory.mkdir()
+            path = directory / filename
+            path.write_bytes(xml.encode())
+            self.release.verification_files = load_webmaster_verification(root, bing=filename)
+            with self.assertRaises(ValueError):
+                load_webmaster_verification(root, bing=filename.lower())
+            path.write_bytes(b"<users><user>invalid</user></users>")
+            with self.assertRaises(ValueError):
+                load_webmaster_verification(root, bing=filename)
+        status, headers, body = self.call("GET", "/" + filename)
+        self.assertEqual((status, headers["Content-Type"], body), (200, "application/xml; charset=utf-8", xml))
+        self.assertEqual(headers["Cache-Control"], "public, no-transform")
         self.server.indexable = False
         self.assertEqual(self.call("GET", "/" + filename)[0], 404)
 

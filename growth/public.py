@@ -18,7 +18,7 @@ from . import admin, portal
 from .google_login import GoogleLogin
 from .i18n import TEXT
 from .packages import read_package
-from .search_content import GUIDE, eligible, load_search_content, load_yandex_verification, search_settings
+from .search_content import BING_FILE, GUIDE, eligible, load_search_content, load_webmaster_verification, search_settings
 from .server import Handler, PreviewServer, require
 from .store import Store
 
@@ -122,7 +122,9 @@ class Release:
         self.markets = {row["country_code"] for row in data["markets"]}
         self.pages = {row["id"] for row in data["pages"]} - {"item","market","rfq","terms"}
         self.data["search"] = load_search_content(path.parent,config.get("search_content"),self.locales,self.standard_paths)
-        self.verification_files = load_yandex_verification(path.parent, config.get("yandex_verification_file"))
+        self.verification_files = load_webmaster_verification(
+            path.parent, yandex=config.get("yandex_verification_file"), bing=config.get("bing_verification_file"),
+        )
 
     @property
     def standard_paths(self):
@@ -171,7 +173,8 @@ class PublicHandler(Handler):
         if server.indexable and len(route) == 1:
             proof = getattr(release, "verification_files", {}).get(route[0])
             if proof is not None:
-                return self.reply(200, proof, **{"Cache-Control": "public, no-transform"})
+                mime = "application/xml; charset=utf-8" if route[0] == BING_FILE else "text/html; charset=utf-8"
+                return self.reply(200, proof, mime, **{"Cache-Control": "public, no-transform"})
         indexnow_key = getattr(server, "indexnow_key", "")
         if server.indexable and indexnow_key and route == [f"{indexnow_key}.txt"]:
             return self.reply(200,indexnow_key,"text/plain; charset=utf-8")
