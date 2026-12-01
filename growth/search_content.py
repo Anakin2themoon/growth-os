@@ -5,6 +5,7 @@ import re
 from urllib.parse import urlsplit
 
 GUIDE = re.compile(r"guide/[a-z0-9][a-z0-9-]{1,79}\Z")
+ANSWER_ID = re.compile(r"[a-z0-9][a-z0-9-]{1,63}\Z")
 YANDEX_FILE = re.compile(r"yandex_([0-9a-f]{16})\.html\Z")
 BING_FILE = "BingSiteAuth.xml"
 BING_XML = re.compile(rb'<\?xml version="1\.0"\?>\s*<users>\s*<user>[0-9A-Fa-f]{32}</user>\s*</users>')
@@ -60,6 +61,40 @@ def load_webmaster_verification(root, *, yandex=None, bing=None):
     return proofs
 
 
+def valid_source(source):
+    if not isinstance(source, dict) or not isinstance(source.get("url"), str):
+        return False
+    label = source.get("label")
+    parsed = urlsplit(source["url"])
+    return (parsed.scheme == "https" and bool(parsed.hostname) and not parsed.username and not parsed.password
+            and isinstance(label, str) and 0 < len(label.strip()) <= 160)
+
+
+def validate_answers(entry, allowed):
+    answers = entry.get("answers", [])
+    if not isinstance(answers, list) or len(answers) > 8:
+        raise ValueError("Invalid answer list")
+    if not answers:
+        return
+    heading = entry.get("answer_heading")
+    if not isinstance(heading, str) or not 0 < len(heading.strip()) <= 100:
+        raise ValueError("Invalid answer heading")
+    seen = set()
+    for answer in answers:
+        identifier = answer.get("id") if isinstance(answer, dict) else None
+        if not isinstance(identifier, str) or not ANSWER_ID.fullmatch(identifier) or identifier in seen:
+            raise ValueError("Invalid or duplicate answer ID")
+        seen.add(identifier)
+        for key, limit in (("question", 180), ("answer", 1200)):
+            value = answer.get(key)
+            if not isinstance(value, str) or not 0 < len(value.strip()) <= limit:
+                raise ValueError(f"Invalid answer {key}")
+        if "related" in answer and (not isinstance(answer["related"], str) or answer["related"] not in allowed):
+            raise ValueError("Unknown answer link")
+        if "source" in answer and not valid_source(answer["source"]):
+            raise ValueError("Invalid answer source")
+
+
 def load_search_content(root, descriptor, locales, pages):
     if descriptor is None:
         return {}
@@ -99,10 +134,10 @@ def load_search_content(root, descriptor, locales, pages):
             links = entry.get("links",[])
             if len(links)>12 or any(target not in allowed for target in links):
                 raise ValueError("Unknown search content link")
-            for source in entry.get("sources",[]):
-                parsed = urlsplit(source.get("url",""))
-                if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or not source.get("label"):
+            for source in entry.get("sources", []):
+                if not valid_source(source):
                     raise ValueError("Invalid search content source")
+            validate_answers(entry, allowed)
     return data
 
 

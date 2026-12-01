@@ -323,6 +323,11 @@ summary { cursor: pointer; }
 .search-content { display: grid; gap: 14px; max-width: 78ch; margin-block: 18px; }
 .search-content h2 { margin-bottom: 5px; }
 .search-content p { margin-block: 0; }
+.purchase-answers { display: grid; gap: 12px; max-width: 78ch; margin-block: 20px; }
+.purchase-answers h2, .purchase-answers h3, .purchase-answers p { margin: 0; }
+.purchase-answers article { border-inline-start: 3px solid var(--key); padding-inline-start: 14px; scroll-margin-block: 16px; }
+.purchase-answers article > p { margin-block-start: 6px; }
+.answer-links a { text-decoration: underline; text-underline-offset: 3px; }
 .search-related { margin-block: 20px; }
 .search-related ul, .search-sources { padding-inline-start: 1.35em; }
 .search-related a, .search-sources a { text-decoration: underline; text-underline-offset: 3px; }

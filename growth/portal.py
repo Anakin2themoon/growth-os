@@ -298,6 +298,23 @@ def render(site_id, data, locale, route, args, *, public=None):
     body = ""
     if page != "home":
         body = f'<div class="page-head"><h1>{h(title)}</h1></div>'
+    answers = search_entry.get("answers", [])
+    if answers:
+        articles = []
+        for answer in answers:
+            references = []
+            related = answer.get("related")
+            if related:
+                references.append(link(url(related), localized.get(related, {}).get("heading") or t.get(related, related)))
+            source = answer.get("source")
+            if source:
+                references.append(link(source["url"], source["label"]))
+            links_html = f'<p class="answer-links">{" · ".join(references)}</p>' if references else ""
+            articles.append(
+                f'<article id="answer-{h(answer["id"])}"><h3>{h(answer["question"])}</h3>'
+                f'<p>{h(answer["answer"])}</p>{links_html}</article>'
+            )
+        body += f'<section class="purchase-answers"><h2>{h(search_entry["answer_heading"])}</h2>{"".join(articles)}</section>'
     if page == "detail" and "catalog_grid" not in blueprint["components"]:
         body += catalog()
     sections = search_entry.get("sections",[])

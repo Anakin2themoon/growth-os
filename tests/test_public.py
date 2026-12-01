@@ -1,5 +1,7 @@
 import base64
+import hashlib
 import http.client
+import json
 import tempfile
 import threading
 import unittest
@@ -11,7 +13,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 from growth.google_login import GoogleLogin
 from growth.packages import read_package
 from growth.public import PublicHandler, StaffHandler, TENANT
-from growth.search_content import load_webmaster_verification, search_settings
+from growth.search_content import load_search_content, load_webmaster_verification, search_settings
 from growth.server import PreviewServer
 from growth.store import Store
 
@@ -130,6 +132,41 @@ class PublicTests(unittest.TestCase):
         self.assertEqual(self.call("GET", f"/{key}.txt")[0], 404)
         self.assertEqual(self.call("GET", "/robots.txt")[2], "User-agent: *\nDisallow: /\n")
         self.assertNotIn("google-site-verification", self.call("GET", "/en/home")[2])
+
+    def test_published_answer_requires_approved_routes_and_safe_sources(self):
+        answer = {
+            "id": "sample-criteria", "question": "Which criteria matter?",
+            "answer": "Apply tolerance <5%.", "related": "contact",
+            "source": {"label": "Reference", "url": "https://source.example.invalid/check"},
+        }
+        entry = dict(title="Sample", description="Sample summary", heading="Sample",
+                     answer_heading="Buying questions", answers=[answer])
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            filename = "seo-pages.json"
+
+            def load():
+                raw = json.dumps({"en": {"catalog": entry}}).encode()
+                (root / filename).write_bytes(raw)
+                descriptor = {"file": filename, "sha256": hashlib.sha256(raw).hexdigest()}
+                return load_search_content(root, descriptor, self.release.locales, self.release.pages)
+
+            self.release.data["search"] = load()
+            for invalid in ([answer, answer], [dict(answer, related="private")],
+                            [dict(answer, source={"label": "Reference", "url": "javascript:alert(0)"})]):
+                entry["answers"] = invalid
+                with self.assertRaises(ValueError):
+                    load()
+
+        status, _, html = self.call("GET", "/en/catalog")
+        self.assertEqual(status, 200)
+        self.assertIn('<h2>Buying questions</h2>', html)
+        self.assertIn('<article id="answer-sample-criteria"><h3>Which criteria matter?</h3>', html)
+        self.assertIn("Apply tolerance &lt;5%.", html)
+        self.assertIn('href="/en/contact"', html)
+        self.assertIn('href="https://source.example.invalid/check"', html)
+        self.assertNotIn("FAQPage", html)
+        self.assertNotIn("answer-sample-criteria", self.call("GET", "/zh/catalog")[2])
 
     def test_yandex_root_verification_file(self):
         filename = "yandex_0123456789abcdef.html"
