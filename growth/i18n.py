@@ -11,6 +11,12 @@ TEXT = {
 LABELS = {"en":"English","ru":"Русский","ar":"العربية","hy":"Հայերեն","zh":"中文"}
 TEXT.update(regional_i18n.TEXT)
 LABELS.update(regional_i18n.LABELS)
+LANGUAGE_NAV = {
+    "en": "Choose language", "ru": "Выбор языка", "ar": "اختيار اللغة",
+    "hy": "Ընտրել լեզուն", "zh": "选择语言", "kk": "Тілді таңдау",
+    "uz": "Tilni tanlang", "vi": "Chọn ngôn ngữ", "th": "เลือกภาษา",
+    "id": "Pilih bahasa", "ms": "Pilih bahasa",
+}
 
 
 def translations(locale):

@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from .contact_text import contact_copy
 from .regional_i18n import MEDIA
-from .i18n import LABELS, TEXT, translations
+from .i18n import LABELS, LANGUAGE_NAV, TEXT, translations
 from .public_text import public_copy
 from .search_content import GUIDE, available, eligible
 
@@ -352,11 +352,16 @@ def render(site_id, data, locale, route, args, *, public=None):
             f'<li>{link(source["url"],source["label"])}</li>' for source in sources) + '</ul>'
     nav = "".join(link(url(p),t.get(p,p),"active" if p==page else "") for p in site["navigation"])
     localized_groups = [key for key in enabled if available(data, key, route)]
-    local_links = "".join(link(f"{prefix}/{key}/{route if key in localized_groups else 'home'}",
-                               LABELS[key], "active" if key == locale else "") for key in enabled)
+    local_links = []
+    for key in enabled:
+        localized_route = route if key in localized_groups else "home"
+        current = ' aria-current="page"' if key == locale else ""
+        path = f"{prefix}/{key}/{localized_route}"
+        local_links.append(f'<a lang="{h(key)}"{current} href="{h(path)}">{h(LABELS[key])}</a>')
     footer = f'<footer><strong>{h(brand)}</strong><div>{link(url("privacy"),t["privacy"])} {link(url("contact"),t["contact"])}</div></footer>'
     banner = f'<div class="preview">{h(t["preview"])}</div>' if public is None else ""
-    top = f'{banner}<header><div class="masthead">{link(url("home"),brand,"brand")}<nav class="languages">{local_links}</nav></div><nav class="main-nav">{nav}</nav></header>'
+    language_nav = f'<nav class="languages" aria-label="{h(LANGUAGE_NAV[locale])}">{"".join(local_links)}</nav>'
+    top = f'{banner}<header><div class="masthead">{link(url("home"),brand,"brand")}{language_nav}</div><nav class="main-nav">{nav}</nav></header>'
     canonical = url(route or "home")
     indexable = public is not None and public.get("indexable", False) and eligible(data,locale,route)
     alternates = ""
