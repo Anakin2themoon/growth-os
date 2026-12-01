@@ -1,0 +1,84 @@
+import config from "./routing.json";
+
+const contentPolicy = "default-src 'self'; style-src 'self' 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
+const publicHost = new URL(config.origin).host;
+const escape = (value) => String(value).replace(/[&<>]/g, (character) => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;",
+})[character]);
+
+function redirect(path, status) {
+  return new Response(null, { status, headers: { Location: path } });
+}
+
+function asset(env, url, name, method) {
+  return env.ASSETS.fetch(new Request(new URL(name, url), { method }));
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.protocol === "http:" && url.host === publicHost) {
+      url.protocol = "https:";
+      return redirect(url.href, 308);
+    }
+    const path = url.pathname;
+    const { method } = request;
+    if (method !== "GET" && method !== "HEAD") {
+      return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
+    }
+    if (path === "/") return redirect("/" + config.default + "/home", 302);
+    if (path === "/healthz") {
+      return new Response(method === "HEAD" ? null : '{"status":"ok"}', {
+        headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "X-Robots-Tag": "noindex" },
+      });
+    }
+    if (path === "/robots.txt" || path === "/sitemap.xml"
+        || (config.indexnow && path === "/" + config.indexnow + ".txt")) {
+      return asset(env, url, path, method);
+    }
+    const [, locale] = path.split("/");
+    if (Object.hasOwn(config.contact, locale)) {
+      const root = "/" + locale;
+      if (path === root || path === root + "/") return redirect(root + "/home", 302);
+      if (path === root + "/rfq") {
+        const params = new URLSearchParams();
+        for (const key of ["item", "destination_country"]) {
+          const value = url.searchParams.get(key);
+          if (value) params.set(key, value.slice(0, 150));
+        }
+        return redirect(root + "/contact" + (params.size ? "?" + params : ""), 308);
+      }
+    }
+    if (!Object.hasOwn(config.routes, path)) {
+      return new Response(method === "HEAD" ? null : "Not found", { status: 404 });
+    }
+    const result = await asset(env, url, path + ".html", method);
+    const headers = new Headers(result.headers);
+    headers.set("Content-Security-Policy", contentPolicy);
+    headers.set("X-Content-Type-Options", "nosniff");
+    headers.set("Referrer-Policy", "same-origin");
+    if (!config.routes[path]) headers.set("X-Robots-Tag", "noindex, nofollow");
+    const context = config.contact[locale];
+    if (method === "GET" && path === "/" + locale + "/contact" && url.search) {
+      const item = url.searchParams.get("item");
+      const destination = url.searchParams.get("destination_country");
+      const selected = [
+        [context.itemLabel, Object.hasOwn(context.items, item) && context.items[item]],
+        [context.destinationLabel, Object.hasOwn(context.destinations, destination) && context.destinations[destination]],
+      ].filter(([, value]) => value);
+      if (selected.length) {
+        headers.delete("Content-Length");
+        headers.delete("ETag");
+        headers.set("Cache-Control", "private, no-store");
+        return new HTMLRewriter().on(".purchase-checklist ul", {
+          element(element) {
+            for (const [label, value] of selected) {
+              element.before("<p><strong>" + escape(label) + "</strong> " + escape(value) + "</p>", { html: true });
+            }
+          },
+        }).transform(new Response(result.body, { status: result.status, headers }));
+      }
+    }
+    return new Response(result.body, { status: result.status, headers });
+  },
+};

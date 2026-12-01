@@ -127,12 +127,15 @@ class Release:
     def standard_paths(self):
         return self.pages | {"detail/" + item for item in self.items} | {"market/" + code for code in self.markets}
 
+    def page_paths(self, locale):
+        guides = {route for route in self.data.get("search", {}).get(locale, {}) if GUIDE.fullmatch(route)}
+        return sorted(self.standard_paths | guides)
+
     def sitemap(self, origin):
         urls = []
         for locale in self.locales:
-            guides = {route for route in self.data.get("search",{}).get(locale,{}) if GUIDE.fullmatch(route)}
             urls.extend(f"<url><loc>{escape(origin + '/' + locale + '/' + path)}</loc></url>"
-                        for path in sorted(self.standard_paths | guides) if eligible(self.data,locale,path))
+                        for path in self.page_paths(locale) if eligible(self.data,locale,path))
         return '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(urls) + "</urlset>"
 
 
