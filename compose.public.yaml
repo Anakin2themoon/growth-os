@@ -1,0 +1,48 @@
+services:
+  portal:
+    build: .
+    platform: linux/arm64
+    entrypoint: ["python", "-m", "growth.public"]
+    command: ["--port", "3080", "--release", "/release/release.json", "--db", "/app/.runtime/public.sqlite3"]
+    environment:
+      GROWTH_PUBLIC_ORIGIN: ${GROWTH_PUBLIC_ORIGIN:?Set the final HTTPS origin}
+      GROWTH_GOOGLE_SITE_VERIFICATION: ${GROWTH_GOOGLE_SITE_VERIFICATION:-}
+      GROWTH_BING_SITE_VERIFICATION: ${GROWTH_BING_SITE_VERIFICATION:-}
+      GROWTH_YANDEX_SITE_VERIFICATION: ${GROWTH_YANDEX_SITE_VERIFICATION:-}
+      GROWTH_INDEXNOW_KEY: ${GROWTH_INDEXNOW_KEY:-}
+    volumes:
+      - ${GROWTH_RELEASE_DIR:?Set the absolute release directory}:/release:ro
+      - portal-data:/app/.runtime
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os, urllib.request as u; from urllib.parse import urlsplit; u.urlopen(u.Request('http://127.0.0.1:3080/healthz', headers={'Host': urlsplit(os.environ['GROWTH_PUBLIC_ORIGIN']).netloc}), timeout=4).close()"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    security_opt:
+      - no-new-privileges:true
+  tunnel:
+    image: cloudflare/cloudflared:2026.8.2
+    platform: linux/arm64
+    command: ["tunnel", "--no-autoupdate", "run", "--token-file", "/run/secrets/tunnel_token"]
+    network_mode: service:portal
+    depends_on:
+      portal:
+        condition: service_healthy
+        restart: true
+    secrets:
+      - tunnel_token
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+
+secrets:
+  tunnel_token:
+    file: ${GROWTH_TUNNEL_TOKEN_FILE:?Set the absolute tunnel token file path}
+
+volumes:
+  portal-data:

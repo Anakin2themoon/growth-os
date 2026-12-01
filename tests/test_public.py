@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 from growth.google_login import GoogleLogin
 from growth.packages import read_package
 from growth.public import PublicHandler, StaffHandler, TENANT
+from growth.search_content import search_settings
 from growth.server import PreviewServer
 from growth.store import Store
 
@@ -98,6 +99,37 @@ class PublicTests(unittest.TestCase):
         staff.staff_auth = "Basic " + base64.b64encode(b"operator:fixture").decode()
         self.assertEqual(self.call("GET","/",server=staff)[0],401)
         self.assertIn("Requested details",self.call("GET","/",server=staff,Authorization=staff.staff_auth)[2])
+
+    def test_search_engine_verification_and_head(self):
+        tags, key = search_settings({
+            "GROWTH_GOOGLE_SITE_VERIFICATION": "google-test",
+            "GROWTH_BING_SITE_VERIFICATION": "bing-test",
+            "GROWTH_YANDEX_SITE_VERIFICATION": "yandex-test",
+            "GROWTH_INDEXNOW_KEY": "indexnow-test",
+        })
+        with self.assertRaises(ValueError):
+            search_settings({"GROWTH_BING_SITE_VERIFICATION": "<invalid>"})
+        with self.assertRaises(ValueError):
+            search_settings({"GROWTH_INDEXNOW_KEY": "../file"})
+        self.server.search_verification, self.server.indexnow_key = tags, key
+        self.release.contact_only = True
+        self.release.sitemap = lambda origin: "<urlset/>"
+        status, headers, document = self.call("GET", "/en/home")
+        self.assertEqual(status, 200)
+        for name, value in tags.items():
+            self.assertIn(f'<meta name="{name}" content="{value}">', document)
+            self.assertNotIn(name, self.call("GET", "/zh/home")[2])
+        status, head, body = self.call("HEAD", "/en/home")
+        self.assertEqual((status, head["Content-Length"], body), (200, headers["Content-Length"], ""))
+        self.assertEqual(self.call("GET", f"/{key}.txt")[2], key)
+        self.assertNotIn("/en/rfq", self.call("GET", "/robots.txt")[2])
+        self.assertEqual(self.call("HEAD", "/en/rfq")[0], 308)
+        for crawler in ("Googlebot", "bingbot", "YandexBot", "Applebot"):
+            self.assertEqual(self.call("HEAD", "/sitemap.xml", **{"User-Agent":crawler})[0], 200)
+        self.server.indexable = False
+        self.assertEqual(self.call("GET", f"/{key}.txt")[0], 404)
+        self.assertEqual(self.call("GET", "/robots.txt")[2], "User-agent: *\nDisallow: /\n")
+        self.assertNotIn("google-site-verification", self.call("GET", "/en/home")[2])
 
     def test_contact_only_uses_one_entry_point(self):
         self.release.contact_only = True

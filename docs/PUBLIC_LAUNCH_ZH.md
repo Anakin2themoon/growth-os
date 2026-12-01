@@ -18,6 +18,10 @@ python -m growth.public --review --port 3080 \
 
 发布清单含 `contact_reply_days` 时，门户使用商务联系入口，旧询盘链接重定向到联系页。两项整数分别为预计首次回复工作日的下限和上限。此模式使用清单内已配置的商务联系方式，启动无需 Google OAuth 凭据。以下 Google 联调步骤适用于启用在线询盘表单的方案。
 
+## 搜索引擎所有权验证
+
+正式监听器可读取 `GROWTH_GOOGLE_SITE_VERIFICATION`、`GROWTH_BING_SITE_VERIFICATION` 和 `GROWTH_YANDEX_SITE_VERIFICATION`，在默认语言首页输出对应的站长验证标签。各平台可使用相同的 `/sitemap.xml`。如需 IndexNow 文件，将 `GROWTH_INDEXNOW_KEY` 设为协议允许的 8–128 字符值，正式监听器会从 `/<值>.txt` 提供文本供引擎校验。站点地图和更新链接从已验证的站长平台或协议入口提交。审阅模式关闭这些入口。
+
 ## Windows 本机 Google 登录联调
 
 1. 在 Google Auth Platform 创建项目及 Web OAuth 客户端。选用 External 受众，以便后续切换到面向客户的部署。将 `http://127.0.0.1:3080/auth/google/callback` 加入已授权重定向 URI，下载客户端 JSON 并保存在私有目录。[Google Web OAuth 客户端配置](https://support.google.com/cloud/answer/15549257)

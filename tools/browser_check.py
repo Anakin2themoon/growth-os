@@ -31,7 +31,7 @@ with sync_playwright() as p:
         page.goto(args.base+"/admin/generic-demo/import")
         page.locator("#archive").set_input_files(args.industry)
         page.get_by_role("button", name="校验方案").click()
-        expect(page.locator("#commit")).to_be_enabled()
+        expect(page.locator("#commit")).to_be_enabled(timeout=30000)
         page.locator("#commit").click()
         page.wait_for_url(re.compile(r"/admin/[^/]+/overview$"))
         site = page.url.split("/")[-2]

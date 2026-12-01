@@ -77,9 +77,13 @@ python tools/validate_package.py ../china_agri_growth/import-next.zip
 5. 更新企业证件时，只把完成水印审核的 WebP 放入 `public-credentials/`。在 `company_documents` 配置 basename、SHA-256 和五语标题。原始 PDF 及未加水印素材留在企业私有存储。
 6. 重启 3080 审阅服务，核对产品卡、详情、公司证件和商务链接。验证后，将变更过的包、发布清单和用到的图片作为同一次农业发布提交。
 
+公开门户可在 `release.json` 的 `brand_names` 中设置各语言的品牌简称，未配置的语言沿用行业包品牌名。首页和企业介绍可从 `seo-pages.json` 读取各自的简介。农业方案修改品牌或简介后运行 `python prepare_google_content.py`，同步生成搜索内容和发布清单哈希，再重启审阅服务。
+
 `prepare_public_catalog.py` 用于本地已有下载源文件时批量处理目录照片。常规站点启动直接读取已生成的 ZIP 和 WebP。
 
 ## 5. 正式域名与 Cloudflare Tunnel
+
+Apple Silicon 可使用 `compose.public.yaml` 启动正式门户和 Cloudflare 连接器。它们共享容器网络，Cloudflare 源站为 `http://127.0.0.1:3080`。设置 `GROWTH_PUBLIC_ORIGIN`、`GROWTH_RELEASE_DIR` 和 `GROWTH_TUNNEL_TOKEN_FILE` 后执行 `docker compose -f compose.public.yaml up -d --build --wait`。现有 `compose.yaml` 用于本机后台和导入预览。
 
 准备已接入 Cloudflare 的域名、具有该域名管理权限的账号及一台安装 `cloudflared` 的主机。示例使用 `portal.example.com`，部署时替换为实际域名。
 

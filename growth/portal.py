@@ -101,7 +101,7 @@ def render(site_id, data, locale, route, args, *, public=None):
     blueprint = next((p for p in data["pages"] if p["id"] == page or (page == "detail" and p["type"] == "detail")), None)
     if GUIDE.fullmatch(route) and search_entry:
         blueprint = {"components":["cta"]}
-    brand = site["brand"]["name"]
+    brand = site.get("brand_names", {}).get(locale) or site["brand"]["name"]
     if not blueprint:
         raise LookupError()
     current = next((x for x in data["catalog"] if x["id"] == entity), None)
@@ -232,7 +232,8 @@ def render(site_id, data, locale, route, args, *, public=None):
         photos = [x for x in data["catalog"] if x["media"]]
         image = picture(photos[0]) if photos else ""
         layout = "hero" if photos else "hero hero-text"
-        return f'<section class="{layout}"><div><h1>{h(brand)}</h1><p>{h(t["intro"])}</p><div class="buttons">{link(url("catalog"),t["browse"],"button")}{request_link(cls="button secondary")}</div></div>{image}</section>'
+        intro = search_entry.get("intro", t["intro"])
+        return f'<section class="{layout}"><div><h1>{h(brand)}</h1><p>{h(intro)}</p><div class="buttons">{link(url("catalog"),t["browse"],"button")}{request_link(cls="button secondary")}</div></div>{image}</section>'
 
     def market_grid():
         if market:
@@ -258,7 +259,7 @@ def render(site_id, data, locale, route, args, *, public=None):
         item = next((x for x in data["catalog"] if x["id"] == args.get("item")),None)
         destination = next((x for x in data["markets"] if x["country_code"] == args.get("destination_country")),None)
         if item:
-            selected.append(f'<p><strong>{h(t["item"])}</strong> {h(local_name(item["names"],locale))}</p>')
+            selected.append(f'<p><strong>{h(t["item"])}</strong> {h(product_name(item))}</p>')
         if destination:
             selected.append(f'<p><strong>{h(t["destination_country"])}</strong> {h(country_name(destination))}</p>')
         fields = "".join(f'<li>{h(field)}</li>' for field in contact_details["fields"])
@@ -289,7 +290,8 @@ def render(site_id, data, locale, route, args, *, public=None):
         return "".join(f'<details><summary>{h(x["text"])}</summary><p>{h(t["guide_body"])}</p></details>' for x in items[:8])
 
     components = {"hero":hero,"catalog_grid":catalog,"market_grid":market_grid,"contact":contact,
-                  "rfq":rfq,"faq":faq,"content_list":content_list,"facts":lambda: f'<p>{h(t["about_body"])}</p>' if page=="about" else "",
+                  "rfq":rfq,"faq":faq,"content_list":content_list,
+                  "facts":lambda: f'<p>{h(search_entry.get("intro", t["about_body"]))}</p>' if page=="about" else "",
                   "cta":lambda: f'<aside class="callout"><h2>{h(t["inquiry_prompt"])}</h2>{request_link(cls="button")}</aside>'}
     title = search_entry.get("heading") or (
         product_name(current) if current else country_name(market) if market else t.get(page,page))
@@ -351,6 +353,8 @@ def render(site_id, data, locale, route, args, *, public=None):
             payload = json.dumps(crumbs,ensure_ascii=False).replace("<","\\u003c")
             alternates += f'<script type="application/ld+json">{payload}</script>'
     description = search_entry.get("description",t["intro"])
-    head = f'<meta name="description" content="{h(description)}"><link rel="canonical" href="{h(canonical)}">{alternates}'
+    verification = "".join(f'<meta name="{h(name)}" content="{h(value)}">'
+                           for name, value in public.get("verification", {}).items()) if indexable else ""
+    head = f'<meta name="description" content="{h(description)}"><link rel="canonical" href="{h(canonical)}">{alternates}{verification}'
     return shell(f'{search_entry.get("title", title)} | {brand}' if search_entry else f"{brand} · {title}",
                  f"{top}<main>{body}</main>{footer}",locale,head,site["theme"],indexable=indexable)

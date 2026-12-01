@@ -5,6 +5,25 @@ import re
 from urllib.parse import urlsplit
 
 GUIDE = re.compile(r"guide/[a-z0-9][a-z0-9-]{1,79}\Z")
+VERIFICATION_ENV = {
+    "google-site-verification": "GROWTH_GOOGLE_SITE_VERIFICATION",
+    "msvalidate.01": "GROWTH_BING_SITE_VERIFICATION",
+    "yandex-verification": "GROWTH_YANDEX_SITE_VERIFICATION",
+}
+
+
+def search_settings(environ):
+    tags = {}
+    for name, key in VERIFICATION_ENV.items():
+        value = environ.get(key, "").strip()
+        if value:
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,256}", value):
+                raise ValueError(f"Invalid verification value in {key}")
+            tags[name] = value
+    indexnow = environ.get("GROWTH_INDEXNOW_KEY", "").strip()
+    if indexnow and not re.fullmatch(r"[A-Za-z0-9-]{8,128}", indexnow):
+        raise ValueError("Invalid GROWTH_INDEXNOW_KEY")
+    return tags, indexnow
 
 
 def load_search_content(root, descriptor, locales, pages):
@@ -31,6 +50,9 @@ def load_search_content(root, descriptor, locales, pages):
                     raise ValueError(f"Invalid search content {key}")
             if "label" in entry and (not isinstance(entry["label"], str) or not 0 < len(entry["label"].strip()) <= 160):
                 raise ValueError("Invalid search content label")
+            if "intro" in entry and (route not in {"home", "about"} or not isinstance(entry["intro"], str)
+                                     or not 0 < len(entry["intro"].strip()) <= 500):
+                raise ValueError("Invalid search introduction")
             if type(entry.get("indexable",True)) is not bool:
                 raise ValueError("Invalid search index setting")
             sections = entry.get("sections",[])

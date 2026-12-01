@@ -125,7 +125,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header(key, value)
         try:
             self.end_headers()
-            self.wfile.write(body)
+            if self.command != "HEAD":
+                self.wfile.write(body)
         except ConnectionError:
             pass
 

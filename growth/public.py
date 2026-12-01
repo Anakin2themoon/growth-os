@@ -18,7 +18,7 @@ from . import admin, portal
 from .google_login import GoogleLogin
 from .i18n import TEXT
 from .packages import read_package
-from .search_content import GUIDE, eligible, load_search_content
+from .search_content import GUIDE, eligible, load_search_content, search_settings
 from .server import Handler, PreviewServer, require
 from .store import Store
 
@@ -106,8 +106,14 @@ class Release:
         ):
             raise ValueError("Invalid business contact reply window")
         self.contact_only = reply_days is not None
+        brand_names = config.get("brand_names", {})
+        if (not isinstance(brand_names, dict) or set(brand_names) - set(self.locales)
+                or any(not isinstance(name, str) or not 0 < len(name.strip()) <= 80
+                       for name in brand_names.values())):
+            raise ValueError("Invalid localized public brand names")
         settings = {key:site[key] for key in ("theme","rfq_fields","default_locale")}
         settings.update(brand={"name":site["brand"]["name"]},locales=list(self.locales),fields=[],
+                        brand_names=brand_names,
                         navigation=[page for page in site["navigation"] if page != "rfq" or not self.contact_only],
                         contact_reply_days=reply_days,
                         contact={k:v for k,v in site["contact"].items() if k in config["contact_channels"]})
@@ -133,6 +139,9 @@ class Release:
 class PublicHandler(Handler):
     server_version = "GrowthOS"
 
+    def do_HEAD(self):
+        return self.do_GET()
+
     def host_allowed(self):
         return self.headers.get("Host") == self.server.host
 
@@ -146,11 +155,18 @@ class PublicHandler(Handler):
         if route == ["style.css"]:
             return self.reply(200,Path(portal.__file__).with_name("style.css").read_bytes(),"text/css; charset=utf-8")
         if route == ["robots.txt"]:
-            robots = ("User-agent: *\nDisallow: /auth/\n" + "".join(f"Disallow: /{lang}/rfq\n" for lang in release.locales)
-                      + f"Sitemap: {server.origin}/sitemap.xml\n") if server.indexable else "User-agent: *\nDisallow: /\n"
+            robots = "User-agent: *\nDisallow: /\n"
+            if server.indexable:
+                robots = "User-agent: *\nDisallow: /auth/\n"
+                if not release.contact_only:
+                    robots += "".join(f"Disallow: /{lang}/rfq\n" for lang in release.locales)
+                robots += f"Sitemap: {server.origin}/sitemap.xml\n"
             return self.reply(200,robots,"text/plain; charset=utf-8")
         if route == ["sitemap.xml"] and server.indexable:
             return self.reply(200,release.sitemap(server.origin),"application/xml; charset=utf-8")
+        indexnow_key = getattr(server, "indexnow_key", "")
+        if server.indexable and indexnow_key and route == [f"{indexnow_key}.txt"]:
+            return self.reply(200,indexnow_key,"text/plain; charset=utf-8")
         if route[:2] == ["media",release.site]:
             image = release.figures.get("/".join(route[2:]))
             if image:
@@ -184,6 +200,8 @@ class PublicHandler(Handler):
         if len(route) == 1:
             return self.reply(302,Location=f"/{locale}/home")
         context = dict(origin=server.origin,indexable=server.indexable,login_ready=bool(server.login))
+        if server.indexable and page == "home" and locale == release.data["site"]["default_locale"]:
+            context["verification"] = getattr(server, "search_verification", {})
         if page in {"rfq","contact"} and server.login:
             identity = server.login.session(self.headers.get("Cookie",""))
             if identity:
@@ -278,6 +296,10 @@ def run():
             or (not loopback and parsed.scheme != "https")):
         parser.error("Public launch requires GROWTH_PUBLIC_ORIGIN with the final HTTPS hostname.")
     release = Release(args.release)
+    try:
+        verification, indexnow_key = search_settings(os.environ) if not loopback else ({}, "")
+    except ValueError as error:
+        parser.error(str(error))
     if args.local_google and release.contact_only:
         parser.error("Online inquiries are disabled for this release.")
     enable_login = not args.review and not release.contact_only
@@ -303,6 +325,7 @@ def run():
     server = PreviewServer(("127.0.0.1",args.port),PublicHandler)
     server.store, server.release, server.inbox_tenant = store, release, inbox_tenant
     server.origin, server.host, server.indexable = origin, parsed.netloc, not loopback
+    server.search_verification, server.indexnow_key = verification, indexnow_key
     server.login = GoogleLogin(store,origin,client_id,secret) if enable_login else None
     if args.staff_port:
         staff = PreviewServer(("127.0.0.1",args.staff_port),StaffHandler)
