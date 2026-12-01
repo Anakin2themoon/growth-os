@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from growth import portal
 from growth.i18n import translations
 from growth.public import Release
-from growth.search_content import eligible, search_settings
+from growth.search_content import available, eligible, search_settings
 
 WORKER = Path(__file__).resolve().parents[1] / "cloudflare" / "portal.mjs"
 
@@ -34,11 +34,13 @@ def export(release, origin, output, name):
             "itemLabel": t["item"],
             "destinationLabel": t["destination_country"],
             "items": {row["id"]: localized.get("detail/" + row["id"], {}).get("label")
-                      or portal.local_name(row["names"], locale) for row in release.data["catalog"]},
+                      or portal.local_name(row["names"], locale) for row in release.data["catalog"]
+                      if available(release.data, locale, "detail/" + row["id"])},
             "destinations": {
                 row["country_code"]: localized.get("market/" + row["country_code"], {}).get("label")
                 or (row.get("name_zh", row["country_code"]) if locale == "zh" else row["country_code"])
                 for row in release.data["markets"]
+                if available(release.data, locale, "market/" + row["country_code"])
             },
         }
         for route in release.page_paths(locale):

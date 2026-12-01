@@ -67,6 +67,21 @@ class PublicTests(unittest.TestCase):
         self.assertEqual(self.call("GET","/en/rfq")[1]["X-Robots-Tag"],"noindex, nofollow")
         self.assertIn("Sign in with Google",self.call("GET","/en/rfq")[2])
 
+    def test_restricted_locale_excludes_untranslated_routes(self):
+        self.release.contact_only = True
+        self.release.data["site"]["search_only_locales"] = ["zh"]
+        self.release.data["search"] = {"zh": {"home": {"title": "已翻译"}}}
+        self.assertEqual(self.call("GET", "/zh/detail/sample-item")[0], 404)
+        self.assertEqual(self.call("GET", "/zh/catalog")[0], 404)
+        self.assertEqual(self.call("GET", "/zh/home")[0], 200)
+        status, _, html = self.call("GET", "/en/catalog")
+        self.assertEqual(status, 200)
+        self.assertNotIn('hreflang="zh"', html)
+        self.assertIn('href="/zh/home">中文', html)
+        _, _, home = self.call("GET", "/en/home")
+        self.assertIn('hreflang="zh" href="https://example.invalid/zh/home"', home)
+        self.assertNotIn('/zh/detail/sample-item', self.call("GET", "/zh/home")[2])
+
     def test_google_state_verified_email_and_inbox(self):
         _, headers, _ = self.call("GET","/auth/google/start?locale=en&item=sample-item")
         oauth = parse_qs(urlsplit(headers["Location"]).query)

@@ -1,3 +1,5 @@
+from . import regional_i18n
+
 KEYS = "home catalog markets about resources contact rfq privacy terms detail market preview intro browse request featured all empty image reference regions select submit consent company name email phone destination_country destination_city item quantity_kg packaging incoterm target_date message guide guide_body privacy_body about_body market_body saved invalid no_stock inquiry_prompt".split()
 TEXT = {
     "en": "Home|Catalog|Markets|About|Buyer guide|Contact|Request a quote|Privacy|Terms|Details|Market|Local preview · Draft content|Explore the catalog and prepare a sourcing inquiry.|Browse catalog|Request a quote|Featured candidates|All|No results|Image pending|Illustrative photo · review pending|Candidate regions|Select|Save test inquiry|I agree to store this test submission locally.|Company|Contact name|Email|Phone|Destination country|Destination city|Item|Quantity (kg)|Packaging|Trade terms|Purchase date|Message|Prepare a sourcing request|Confirm specifications, quantity, packaging, inspection, delivery and payment terms with the supplier before ordering.|This preview stores test submissions locally. Use fictional contact details.|Review the catalog, target markets and available contact channels.|Destination requirements and availability are subject to verification.|Test inquiry saved.|Check the required fields and try again.|Candidate entry · availability unverified|Tell us what you need",
@@ -7,6 +9,8 @@ TEXT = {
     "hy": "Գլխավոր|Կատալոգ|Շուկաներ|Ընկերության մասին|Գնման ուղեցույց|Կապ|Գնանշման հարցում|Գաղտնիություն|Պայմաններ|Մանրամասներ|Շուկա|Տեղային նախադիտում · սևագիր|Դիտեք կատալոգը և պատրաստեք գնման հարցում։|Դիտել կատալոգը|Հարցնել գինը|Առաջնահերթ ընտրանքներ|Բոլորը|Արդյունք չկա|Նկարը ստուգվում է|Ցուցադրական նկար · ստուգման փուլում|Հնարավոր տարածաշրջաններ|Ընտրել|Պահել փորձնական հարցումը|Համաձայն եմ փորձնական հարցման տեղային պահպանմանը։|Ընկերություն|Կոնտակտային անձ|Էլ․ փոստ|Հեռախոս|Նպատակակետ երկիր|Նպատակակետ քաղաք|Ապրանք|Քանակ (կգ)|Փաթեթավորում|Առևտրի պայմաններ|Գնման ամսաթիվ|Հաղորդագրություն|Պատրաստել գնման հարցումը|Պատվիրելուց առաջ ճշտեք բնութագրերը, քանակը, փաթեթավորումը, ստուգումը, առաքումը և վճարումը։|Փորձնական հարցումները պահվում են տեղային։ Օգտագործեք հորինված տվյալներ։|Դիտեք կատալոգը, շուկաները և կապի ուղիները։|Շուկայի պահանջները և առկայությունը ենթակա են ստուգման։|Փորձնական հարցումը պահպանվեց։|Ստուգեք պարտադիր դաշտերը։|Թեկնածու ապրանք · առկայությունը չստուգված է|Նկարագրեք ձեր կարիքը",
 }
 LABELS = {"en":"English","ru":"Русский","ar":"العربية","hy":"Հայերեն","zh":"中文"}
+TEXT.update(regional_i18n.TEXT)
+LABELS.update(regional_i18n.LABELS)
 
 
 def translations(locale):

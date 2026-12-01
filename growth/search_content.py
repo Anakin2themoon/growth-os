@@ -95,7 +95,7 @@ def validate_answers(entry, allowed):
             raise ValueError("Invalid answer source")
 
 
-def load_search_content(root, descriptor, locales, pages):
+def load_search_content(root, descriptor, locales, pages, search_only=()):
     if descriptor is None:
         return {}
     if descriptor["file"] != "seo-pages.json":
@@ -106,10 +106,11 @@ def load_search_content(root, descriptor, locales, pages):
     data = json.loads(raw)
     if not isinstance(data, dict) or set(data) - set(locales):
         raise ValueError("Search content locale is unavailable")
-    for rows in data.values():
+    for locale, rows in data.items():
         if not isinstance(rows, dict):
             raise ValueError("Invalid search content locale entries")
-        allowed = pages | {key for key in rows if GUIDE.fullmatch(key)}
+        possible = pages | {key for key in rows if GUIDE.fullmatch(key)}
+        allowed = possible & rows.keys() if locale in search_only else possible
         for route, entry in rows.items():
             if route not in allowed or not isinstance(entry, dict):
                 raise ValueError("Unknown search content route")
@@ -141,8 +142,17 @@ def load_search_content(root, descriptor, locales, pages):
     return data
 
 
+def available(data, locale, route):
+    entries = data.get("search", {}).get(locale, {})
+    if locale in data["site"].get("search_only_locales", ()) or GUIDE.fullmatch(route):
+        return route in entries
+    return True
+
+
 def eligible(data, locale, route):
     if route in {"rfq","terms"}:
+        return False
+    if not available(data, locale, route):
         return False
     entries = data.get("search",{}).get(locale,{})
     entry = entries.get(route)

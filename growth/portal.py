@@ -4,9 +4,10 @@ from urllib.parse import quote, urlencode, urlsplit
 from uuid import uuid4
 
 from .contact_text import contact_copy
+from .regional_i18n import MEDIA
 from .i18n import LABELS, TEXT, translations
 from .public_text import public_copy
-from .search_content import GUIDE, eligible
+from .search_content import GUIDE, available, eligible
 
 
 def h(value):
@@ -48,6 +49,10 @@ IMAGE_EDIT = {
     "en": "WebP, display crop", "zh": "WebP 转码，展示裁切", "ru": "WebP, кадрирование",
     "ar": "WebP، اقتصاص للعرض", "hy": "WebP, ցուցադրման կտրում",
 }
+for language, (document_title, reference_alt, image_edit) in MEDIA.items():
+    COMPANY_DOCUMENTS[language] = document_title
+    REFERENCE_ALT[language] = reference_alt
+    IMAGE_EDIT[language] = image_edit
 
 
 def media_link(value):
@@ -86,7 +91,7 @@ def render(site_id, data, locale, route, args, *, public=None):
     prefix = "" if public is not None else f"/preview/{site_id}"
     base = f"{prefix}/{locale}"
     if public is not None:
-        t.update(public_copy(locale))
+        t.update(public_copy(locale, localized_only=site.get("contact_reply_days") is not None))
     reply_days = site.get("contact_reply_days") if public is not None else None
     contact_only = reply_days is not None
     contact_details = contact_copy(locale,reply_days) if contact_only else {}
@@ -96,6 +101,10 @@ def render(site_id, data, locale, route, args, *, public=None):
     route = route or "home"
     localized = data.get("search",{}).get(locale,{})
     search_entry = localized.get(route,{})
+    public_catalog = [item for item in data["catalog"]
+                      if public is None or available(data, locale, "detail/" + item["id"])]
+    public_markets = [row for row in data["markets"]
+                      if public is None or available(data, locale, "market/" + row["country_code"])]
     page, _, entity = route.partition("/")
     page = page or "home"
     blueprint = next((p for p in data["pages"] if p["id"] == page or (page == "detail" and p["type"] == "detail")), None)
@@ -133,7 +142,8 @@ def render(site_id, data, locale, route, args, *, public=None):
         if item and item["media"]:
             photo = item["media"][0]
             path = quote(photo["path"], safe="/")
-            alt = local_name(photo.get("alt"), locale)
+            alt_text = photo.get("alt")
+            alt = alt_text.get(locale, "") if locale in MEDIA and isinstance(alt_text, dict) else local_name(alt_text, locale)
             if not alt:
                 alt = REFERENCE_ALT.get(locale, REFERENCE_ALT["en"]) if photo.get("reference_scope") == "category" else product_name(item)
             caption = h(t["reference"])
@@ -162,7 +172,7 @@ def render(site_id, data, locale, route, args, *, public=None):
     def catalog():
         if page == "market" and search_entry:
             return link(url("catalog"),t["browse"],"small-link")
-        items = data["catalog"]
+        items = public_catalog
         if page == "detail":
             specs = "".join(f'<dt>{h(local_name(f["labels"], locale))}</dt><dd>{h(current["attributes"][f["key"]])} {h(f.get("unit",""))}</dd>'
                             for f in fields if f["visibility"] == "public" and current["attributes"].get(f["key"]) is not None)
@@ -229,7 +239,7 @@ def render(site_id, data, locale, route, args, *, public=None):
         return f'{account}<p>{h(t["privacy_body"])}</p><form class="rfq panel" method="post" action="{url("rfq")}"><input type="hidden" name="key" value="{uuid4().hex}">{tracking}{"".join(controls)}<button>{h(t["submit"])}</button></form>'
 
     def hero():
-        photos = [x for x in data["catalog"] if x["media"]]
+        photos = [x for x in public_catalog if x["media"]]
         image = picture(photos[0]) if photos else ""
         layout = "hero" if photos else "hero hero-text"
         intro = search_entry.get("intro", t["intro"])
@@ -238,11 +248,11 @@ def render(site_id, data, locale, route, args, *, public=None):
     def market_grid():
         if market:
             return f'<p>{h(t["market_body"])}</p>{request_link({"destination_country":entity},"button")}'
-        if not data["markets"]:
+        if not public_markets:
             return ""
         if page == "home":
-            return f'<div class="section-head"><h2>{h(t["markets"])}</h2>{link(url("markets"),t["markets"],"small-link")}</div>' + '<div class="markets">' + "".join(link(url("market/"+x["country_code"]),country_name(x),"chip") for x in data["markets"][:8]) + '</div>'
-        return f'<p>{h(t["market_body"])}</p><div class="markets">' + "".join(link(url("market/"+x["country_code"]),country_name(x),"chip") for x in data["markets"]) + '</div>'
+            return f'<div class="section-head"><h2>{h(t["markets"])}</h2>{link(url("markets"),t["markets"],"small-link")}</div>' + '<div class="markets">' + "".join(link(url("market/"+x["country_code"]),country_name(x),"chip") for x in public_markets[:8]) + '</div>'
+        return f'<p>{h(t["market_body"])}</p><div class="markets">' + "".join(link(url("market/"+x["country_code"]),country_name(x),"chip") for x in public_markets) + '</div>'
 
     def contact():
         names = {"whatsapp":"WhatsApp","telegram":"Telegram","email":t["email"]}
@@ -256,8 +266,8 @@ def render(site_id, data, locale, route, args, *, public=None):
         if not contact_only or page != "contact":
             return channels
         selected = []
-        item = next((x for x in data["catalog"] if x["id"] == args.get("item")),None)
-        destination = next((x for x in data["markets"] if x["country_code"] == args.get("destination_country")),None)
+        item = next((x for x in public_catalog if x["id"] == args.get("item")),None)
+        destination = next((x for x in public_markets if x["country_code"] == args.get("destination_country")),None)
         if item:
             selected.append(f'<p><strong>{h(t["item"])}</strong> {h(product_name(item))}</p>')
         if destination:
@@ -341,8 +351,9 @@ def render(site_id, data, locale, route, args, *, public=None):
         body += '<ul class="search-sources">' + "".join(
             f'<li>{link(source["url"],source["label"])}</li>' for source in sources) + '</ul>'
     nav = "".join(link(url(p),t.get(p,p),"active" if p==page else "") for p in site["navigation"])
-    localized_groups = [key for key in enabled if page!="guide" or route in data.get("search",{}).get(key,{})]
-    local_links = "".join(link(f"{prefix}/{key}/{route}",LABELS[key],"active" if key==locale else "") for key in localized_groups)
+    localized_groups = [key for key in enabled if available(data, key, route)]
+    local_links = "".join(link(f"{prefix}/{key}/{route if key in localized_groups else 'home'}",
+                               LABELS[key], "active" if key == locale else "") for key in enabled)
     footer = f'<footer><strong>{h(brand)}</strong><div>{link(url("privacy"),t["privacy"])} {link(url("contact"),t["contact"])}</div></footer>'
     banner = f'<div class="preview">{h(t["preview"])}</div>' if public is None else ""
     top = f'{banner}<header><div class="masthead">{link(url("home"),brand,"brand")}<nav class="languages">{local_links}</nav></div><nav class="main-nav">{nav}</nav></header>'

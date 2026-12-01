@@ -39,5 +39,7 @@ COPY = {
 }
 
 
-def public_copy(locale):
+def public_copy(locale, *, localized_only=False):
+    if localized_only and locale not in COPY:
+        return {}
     return dict(zip(PUBLIC_KEYS,COPY.get(locale,COPY["en"])))

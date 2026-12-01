@@ -18,7 +18,7 @@ from . import admin, portal
 from .google_login import GoogleLogin
 from .i18n import TEXT
 from .packages import read_package
-from .search_content import BING_FILE, GUIDE, eligible, load_search_content, load_webmaster_verification, search_settings
+from .search_content import BING_FILE, GUIDE, available, eligible, load_search_content, load_webmaster_verification, search_settings
 from .server import Handler, PreviewServer, require
 from .store import Store
 
@@ -106,6 +106,10 @@ class Release:
         ):
             raise ValueError("Invalid business contact reply window")
         self.contact_only = reply_days is not None
+        search_only = config.get("search_only_locales", [])
+        if (not isinstance(search_only, list) or any(locale not in self.locales for locale in search_only)
+                or (search_only and not self.contact_only)):
+            raise ValueError("Invalid restricted public locales")
         brand_names = config.get("brand_names", {})
         if (not isinstance(brand_names, dict) or set(brand_names) - set(self.locales)
                 or any(not isinstance(name, str) or not 0 < len(name.strip()) <= 80
@@ -113,7 +117,7 @@ class Release:
             raise ValueError("Invalid localized public brand names")
         settings = {key:site[key] for key in ("theme","rfq_fields","default_locale")}
         settings.update(brand={"name":site["brand"]["name"]},locales=list(self.locales),fields=[],
-                        brand_names=brand_names,
+                        brand_names=brand_names, search_only_locales=search_only,
                         navigation=[page for page in site["navigation"] if page != "rfq" or not self.contact_only],
                         contact_reply_days=reply_days,
                         contact={k:v for k,v in site["contact"].items() if k in config["contact_channels"]})
@@ -121,7 +125,11 @@ class Release:
         self.items = {row["id"] for row in catalog}
         self.markets = {row["country_code"] for row in data["markets"]}
         self.pages = {row["id"] for row in data["pages"]} - {"item","market","rfq","terms"}
-        self.data["search"] = load_search_content(path.parent,config.get("search_content"),self.locales,self.standard_paths)
+        self.data["search"] = load_search_content(path.parent, config.get("search_content"), self.locales,
+                                                  self.standard_paths, search_only)
+        required = set(settings["navigation"]) | {"home", "contact", "privacy"}
+        if any(not required <= self.data["search"].get(locale, {}).keys() for locale in search_only):
+            raise ValueError("A restricted locale must include its navigation and core pages")
         self.verification_files = load_webmaster_verification(
             path.parent, yandex=config.get("yandex_verification_file"), bing=config.get("bing_verification_file"),
         )
@@ -132,7 +140,7 @@ class Release:
 
     def page_paths(self, locale):
         guides = {route for route in self.data.get("search", {}).get(locale, {}) if GUIDE.fullmatch(route)}
-        return sorted(self.standard_paths | guides)
+        return sorted(route for route in self.standard_paths | guides if available(self.data, locale, route))
 
     def sitemap(self, origin):
         urls = []
@@ -203,7 +211,7 @@ class PublicHandler(Handler):
             raise LookupError()
         page = "/".join(route[1:]) or "home"
         name, _, entity = page.partition("/")
-        if not (page in release.pages | {"rfq"}
+        if not available(release.data, locale, page) or not (page in release.pages | {"rfq"}
                 or (name == "detail" and entity in release.items)
                 or (name == "market" and entity in release.markets)
                 or (GUIDE.fullmatch(page) and page in release.data.get("search",{}).get(locale,{}))):
