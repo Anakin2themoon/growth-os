@@ -32,8 +32,15 @@ export default {
         headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "X-Robots-Tag": "noindex" },
       });
     }
+    if (config.verification_files.includes(path)) {
+      const proof = await asset(env, url, path, method);
+      const headers = new Headers(proof.headers);
+      // Keep Cloudflare's automatic analytics injection out of ownership proof files.
+      headers.set("Cache-Control", "public, no-transform");
+      headers.set("X-Robots-Tag", "noindex");
+      return new Response(proof.body, { status: proof.status, headers });
+    }
     if (path === "/robots.txt" || path === "/sitemap.xml"
-        || config.verification_files.includes(path)
         || (config.indexnow && path === "/" + config.indexnow + ".txt")) {
       return asset(env, url, path, method);
     }

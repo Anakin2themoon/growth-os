@@ -148,7 +148,9 @@ class PublicTests(unittest.TestCase):
             path.write_bytes(html.replace("Verification:", "Different:").encode())
             with self.assertRaises(ValueError):
                 load_yandex_verification(root, filename)
-        self.assertEqual(self.call("GET", "/" + filename)[::2], (200, html))
+        status, headers, body = self.call("GET", "/" + filename)
+        self.assertEqual((status, body), (200, html))
+        self.assertEqual(headers["Cache-Control"], "public, no-transform")
         self.assertEqual(self.call("GET", "/yandex_ffffffffffffffff.html")[0], 404)
         self.server.indexable = False
         self.assertEqual(self.call("GET", "/" + filename)[0], 404)

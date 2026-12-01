@@ -171,7 +171,7 @@ class PublicHandler(Handler):
         if server.indexable and len(route) == 1:
             proof = getattr(release, "verification_files", {}).get(route[0])
             if proof is not None:
-                return self.reply(200, proof)
+                return self.reply(200, proof, **{"Cache-Control": "public, no-transform"})
         indexnow_key = getattr(server, "indexnow_key", "")
         if server.indexable and indexnow_key and route == [f"{indexnow_key}.txt"]:
             return self.reply(200,indexnow_key,"text/plain; charset=utf-8")
