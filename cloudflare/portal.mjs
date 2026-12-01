@@ -33,6 +33,7 @@ export default {
       });
     }
     if (path === "/robots.txt" || path === "/sitemap.xml"
+        || config.verification_files.includes(path)
         || (config.indexnow && path === "/" + config.indexnow + ".txt")) {
       return asset(env, url, path, method);
     }

@@ -56,10 +56,13 @@ def export(release, origin, output, name):
     write(assets / "style.css", Path(portal.__file__).with_name("style.css").read_bytes())
     write(assets / "robots.txt", f"User-agent: *\nDisallow: /auth/\nSitemap: {origin}/sitemap.xml\n")
     write(assets / "sitemap.xml", release.sitemap(origin))
+    for filename, content in release.verification_files.items():
+        write(assets / filename, content)
     if indexnow:
         write(assets / f"{indexnow}.txt", indexnow)
     write(output / "routing.json", json.dumps(dict(
         origin=origin, default=default, routes=routes, contact=contact, indexnow=indexnow,
+        verification_files=["/" + filename for filename in release.verification_files],
     ), ensure_ascii=False))
     write(output / "portal.mjs", WORKER.read_bytes())
     write(output / "wrangler.json", json.dumps({

@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 from growth.google_login import GoogleLogin
 from growth.packages import read_package
 from growth.public import PublicHandler, StaffHandler, TENANT
-from growth.search_content import search_settings
+from growth.search_content import load_yandex_verification, search_settings
 from growth.server import PreviewServer
 from growth.store import Store
 
@@ -130,6 +130,28 @@ class PublicTests(unittest.TestCase):
         self.assertEqual(self.call("GET", f"/{key}.txt")[0], 404)
         self.assertEqual(self.call("GET", "/robots.txt")[2], "User-agent: *\nDisallow: /\n")
         self.assertNotIn("google-site-verification", self.call("GET", "/en/home")[2])
+
+    def test_yandex_root_verification_file(self):
+        filename = "yandex_0123456789abcdef.html"
+        html = ('<html>\r\n  <head>\r\n'
+                '    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">\r\n'
+                '  </head>\r\n  <body>Verification: 0123456789abcdef</body>\r\n</html>\r\n')
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            directory = root / "webmaster-verification"
+            directory.mkdir()
+            path = directory / filename
+            path.write_bytes(html.encode())
+            self.release.verification_files = load_yandex_verification(root, filename)
+            with self.assertRaises(ValueError):
+                load_yandex_verification(root, "../" + filename)
+            path.write_bytes(html.replace("Verification:", "Different:").encode())
+            with self.assertRaises(ValueError):
+                load_yandex_verification(root, filename)
+        self.assertEqual(self.call("GET", "/" + filename)[::2], (200, html))
+        self.assertEqual(self.call("GET", "/yandex_ffffffffffffffff.html")[0], 404)
+        self.server.indexable = False
+        self.assertEqual(self.call("GET", "/" + filename)[0], 404)
 
     def test_contact_only_uses_one_entry_point(self):
         self.release.contact_only = True
