@@ -7,11 +7,11 @@ const ENGINES = ["Googlebot", "bingbot", "YandexBot", "Applebot"];
 // What the site owner can do when an engine has not crawled yet. Applebot has no webmaster console:
 // it finds sites through links, so its absence is a note rather than an alert.
 const ENGINE_HELP = {
-  Googlebot: ["alert", "Google 已停用匿名提交，需要在 Google Search Console 验证网站并提交站点地图"],
-  bingbot: ["alert", "已通过 IndexNow 推送；在 Bing Webmaster 点击验证（验证文件已上线）并提交站点地图可加快抓取"],
-  YandexBot: ["alert", "已通过 IndexNow 推送；请在 Yandex Webmaster 确认验证和站点地图"],
+  Googlebot: ["alert", "Google 不接受匿名提交：确认 Search Console 已验证并提交 sitemap.xml，可对首页使用“请求编入索引”；新站首次抓取通常需要数天到数周"],
+  bingbot: ["alert", "已通过 IndexNow 推送：确认 Bing Webmaster 已验证并提交 sitemap.xml"],
+  YandexBot: ["alert", "已通过 IndexNow 推送：确认 Yandex Webmaster 已验证并提交 sitemap.xml"],
   Applebot: ["note", "Apple 没有站长平台，Applebot 通过外部链接发现网站；站外内容发布后会逐步抓取"],
-};
+}
 const adminPolicy = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 const esc = (value) => String(value ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 

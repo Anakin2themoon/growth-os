@@ -79,7 +79,8 @@ def export(release, origin, output, name, aliases=(), state_file=None, traffic_d
         aliases=list(aliases), ai_bots=list(seo.AI_BOTS), ai_referrers=seo.AI_REFERRERS,
         channels=[kind for kind, value in release.data["site"]["contact"].items() if portal.safe_contact(kind, value)],
         health=[f"/{locale}/home" for locale in release.locales]
-               + [f"/{default}/catalog", f"/{default}/about", "/sitemap.xml", "/robots.txt", "/llms.txt"],
+               + [f"/{default}/catalog", f"/{default}/about", "/sitemap.xml", "/robots.txt", "/llms.txt"]
+               + ["/" + filename for filename in release.verification_files],  # webmaster ownership proofs
     ), ensure_ascii=False))
     write(output / "portal.mjs", WORKER.read_bytes())
     write(output / "admin.mjs", WORKER.with_name("admin.mjs").read_bytes())
