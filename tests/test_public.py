@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 from growth.google_login import GoogleLogin
 from growth.packages import read_package
-from growth.public import PublicHandler, StaffHandler, TENANT
+from growth.public import PublicHandler, StaffHandler, TENANT, catalog_categories
 from growth.search_content import load_search_content, load_webmaster_verification, search_settings
 from growth.server import PreviewServer
 from growth.store import Store
@@ -176,6 +176,28 @@ class PublicTests(unittest.TestCase):
         self.assertTrue(robots.endswith("Sitemap: https://example.invalid/sitemap.xml\n"))
         self.server.indexable = False
         self.assertNotIn("og:title", self.call("GET", "/en/home")[2])
+
+    def test_catalog_categories_group_catalog_and_home(self):
+        labels = {"en": "Vegetables", "zh": "蔬菜"}
+        with self.assertRaises(ValueError):
+            catalog_categories([{"id": "veg", "labels": labels, "items": ["missing"]}], ("en", "zh"), ["sample-item"])
+        with self.assertRaises(ValueError):
+            catalog_categories([{"id": "veg", "labels": {"en": "Veg"}, "items": ["sample-item"]}], ("en", "zh"), ["sample-item"])
+        with self.assertRaises(ValueError):
+            catalog_categories([{"id": "a", "labels": labels, "items": ["sample-item"]},
+                                {"id": "b", "labels": labels, "items": ["sample-item"]}], ("en", "zh"), ["sample-item"])
+        self.release.data["categories"] = catalog_categories(
+            [{"id": "vegetables", "labels": labels, "items": ["sample-item"]}], ("en", "zh"), ["sample-item"])
+        catalog = self.call("GET", "/en/catalog")[2]
+        self.assertIn('<a href="#cat-vegetables">Vegetables<span>1</span></a>', catalog)
+        self.assertIn('<section class="category-section" id="cat-vegetables">', catalog)
+        self.assertIn('"@type": "ItemList", "name": "Vegetables"', catalog)
+        detail = self.call("GET", "/zh/detail/sample-item")[2]
+        self.assertIn('href="/zh/catalog#cat-vegetables">蔬菜</a>', detail)
+        home = self.call("GET", "/en/home")[2]
+        self.assertIn('class="category-tile" href="/en/catalog#cat-vegetables"', home)
+        self.assertIn('class="stats-strip"', home)
+        self.assertIn('class="site-footer"', home)
 
     def test_published_answer_requires_approved_routes_and_safe_sources(self):
         answer = {

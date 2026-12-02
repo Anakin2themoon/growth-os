@@ -224,8 +224,19 @@ def llms_txt(release, origin):
         details = [p for p in paths if p.startswith("detail/")]
         markets = [p for p in paths if p.startswith("market/")]
         lines.append(f"## {locale}")
-        for group in (core, guides, details[:12], markets[:12]):
+        for group in (core, guides):
             lines += [f"- [{page_title(data, locale, p, p)}]({origin}/{locale}/{p})" for p in group]
+        categories = data.get("categories", [])
+        if categories:
+            # Products grouped by catalog category, so answer engines see the fruit/vegetable/... split.
+            for category in categories:
+                members = [p for p in details if p.split("/", 1)[1] in category["items"]]
+                if members:
+                    lines.append(f"### {category['labels'][locale]}")
+                    lines += [f"- [{page_title(data, locale, p, p)}]({origin}/{locale}/{p})" for p in members]
+        else:
+            lines += [f"- [{page_title(data, locale, p, p)}]({origin}/{locale}/{p})" for p in details[:12]]
+        lines += [f"- [{page_title(data, locale, p, p)}]({origin}/{locale}/{p})" for p in markets[:12]]
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 

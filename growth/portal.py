@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from . import seo
 from .contact_text import contact_copy
+from .layout_text import layout_text
 from .regional_i18n import MEDIA
 from .i18n import LABELS, LANGUAGE_NAV, TEXT, translations
 from .public_text import public_copy
@@ -106,6 +107,18 @@ def render(site_id, data, locale, route, args, *, public=None):
                       if public is None or available(data, locale, "detail/" + item["id"])]
     public_markets = [row for row in data["markets"]
                       if public is None or available(data, locale, "market/" + row["country_code"])]
+    lt = layout_text(locale)
+    categories = data.get("categories", [])
+    category_of = {item: category for category in categories for item in category["items"]}
+
+    def grouped(items):
+        """[(category or None, items)] in category order; uncategorized items last."""
+        groups = [(c, [x for x in items if category_of.get(x["id"]) is c]) for c in categories]
+        rest = [x for x in items if x["id"] not in category_of]
+        return [(c, members) for c, members in groups if members] + ([(None, rest)] if rest else [])
+
+    def category_anchor(category):
+        return url("catalog") + "#cat-" + category["id"]
     page, _, entity = route.partition("/")
     page = page or "home"
     blueprint = next((p for p in data["pages"] if p["id"] == page or (page == "detail" and p["type"] == "detail")), None)
@@ -177,7 +190,10 @@ def render(site_id, data, locale, route, args, *, public=None):
         if page == "detail":
             specs = "".join(f'<dt>{h(local_name(f["labels"], locale))}</dt><dd>{h(current["attributes"][f["key"]])} {h(f.get("unit",""))}</dd>'
                             for f in fields if f["visibility"] == "public" and current["attributes"].get(f["key"]) is not None)
-            return f'<div class="detail">{picture(current)}<div><p>{h(t["no_stock"])}</p><dl>{specs}</dl>{request_link({"item":entity},"button")}</div></div>'
+            category = category_of.get(entity)
+            chip = (f'<p>{link(category_anchor(category), category["labels"][locale], "chip category-chip")}</p>'
+                    if category else "")
+            return f'<div class="detail">{picture(current)}<div>{chip}<p>{h(t["no_stock"])}</p><dl>{specs}</dl>{request_link({"item":entity},"button")}</div></div>'
         if page == "home":
             with_image = [x for x in items if x["media"]]
             prioritized = [x for x in items if x.get("featured") or any(
@@ -196,7 +212,18 @@ def render(site_id, data, locale, route, args, *, public=None):
         shown = [x for x in items if all(str(x["attributes"].get(k, "")) == v or
                                         (region_field and k == region_field["key"] and str(x["attributes"].get(k,"")).startswith(v + "/")) for k,v in active.items())]
         form = f'<form class="filter">{"".join(options)}<button>{h(t["select"])}</button></form>' if options else ""
-        return form + cards(shown)
+        if not categories:
+            return form + cards(shown)
+        groups = grouped(shown)
+        tabs = '<nav class="category-tabs" aria-label="' + h(lt["categories"]) + '">' + "".join(
+            f'<a href="#cat-{h(c["id"] if c else "other")}">{h(c["labels"][locale] if c else t["catalog"])}'
+            f'<span>{len(members)}</span></a>' for c, members in groups) + '</nav>'
+        sections = "".join(
+            f'<section class="category-section" id="cat-{h(c["id"] if c else "other")}"><div class="section-title">'
+            f'<h2>{h(c["labels"][locale] if c else t["catalog"])}</h2>'
+            f'<p>{h(lt["items_n"].format(n=len(members)))}</p></div>{cards(members)}</section>'
+            for c, members in groups)
+        return form + tabs + sections
 
     def rfq():
         if (public and public.get("receipt")) or (public is None and args.get("saved")):
@@ -244,7 +271,30 @@ def render(site_id, data, locale, route, args, *, public=None):
         image = picture(photos[0]) if photos else ""
         layout = "hero" if photos else "hero hero-text"
         intro = search_entry.get("intro", t["intro"])
-        return f'<section class="{layout}"><div><h1>{h(brand)}</h1><p>{h(intro)}</p><div class="buttons">{link(url("catalog"),t["browse"],"button")}{request_link(cls="button secondary")}</div></div>{image}</section>'
+        hero_html = f'<section class="{layout}"><div><h1>{h(brand)}</h1><p>{h(intro)}</p><div class="buttons">{link(url("catalog"),t["browse"],"button")}{request_link(cls="button secondary")}</div></div>{image}</section>'
+        if public is None or not categories:
+            return hero_html
+        groups = grouped(public_catalog)
+        stats = [(len(public_catalog), lt["stat_products"]), (len(groups), lt["stat_categories"]),
+                 (len(public_markets), lt["stat_markets"]), (len(enabled), lt["stat_languages"])]
+        strip = '<dl class="stats-strip">' + "".join(
+            f'<div><dt>{h(label)}</dt><dd>{value}</dd></div>' for value, label in stats if value) + '</dl>'
+        tiles = []
+        for category, members in groups:
+            if not category:
+                continue
+            ordered = sorted(members, key=lambda x: not x.get("featured"))  # featured first, stable otherwise
+            photos = [x for x in ordered if x["media"]]
+            hero_item = next((x for x in public_catalog if x["media"]), None)
+            photo = next((x for x in photos if x is not hero_item), photos[0] if photos else None)
+            img = (f'<img src="/media/{site_id}/{quote(photo["media"][0]["path"], safe="/")}" alt="" '
+                   f'width="480" height="320" loading="lazy">' if photo else '<div class="placeholder"></div>')
+            names = " · ".join(product_name(x) for x in ordered[:3])
+            tiles.append(f'<a class="category-tile" href="{h(category_anchor(category))}">{img}<span>'
+                         f'<strong>{h(category["labels"][locale])}</strong>'
+                         f'<em>{h(lt["items_n"].format(n=len(members)))}</em><small>{h(names)}</small></span></a>')
+        heading = f'<div class="section-title"><h2>{h(lt["categories"])}</h2></div>'
+        return hero_html + strip + heading + '<div class="category-tiles">' + "".join(tiles) + '</div>'
 
     def market_grid():
         if market:
@@ -333,7 +383,28 @@ def render(site_id, data, locale, route, args, *, public=None):
         body += '<div class="search-content">' + "".join(
             f'<section><h2>{h(section["heading"])}</h2><p>{h(section["body"])}</p></section>' for section in sections
         ) + '</div>'
-    body += "".join(components[name]() for name in blueprint["components"] if name != "rfq" or (page != "detail" and not contact_only))
+    def home_extras():
+        """Procurement guide cards and a teaser of published answers (AEO hub) on the home page."""
+        if public is None or page != "home" or not categories:
+            return ""
+        html = ""
+        guides = sorted(r for r in localized if GUIDE.fullmatch(r) and available(data, locale, r))
+        if guides:
+            html += (f'<div class="section-title"><h2>{h(lt["guides"])}</h2></div><div class="guide-cards">' + "".join(
+                f'<a class="guide-card" href="{h(url(r))}"><strong>{h(localized[r]["heading"])}</strong>'
+                f'<span>{h(localized[r]["description"])}</span></a>' for r in guides) + '</div>')
+        answered = [(r, a) for r, entry in localized.items() if available(data, locale, r)
+                    for a in entry.get("answers", [])]
+        answered.sort(key=lambda pair: (not pair[0].startswith("guide/"), pair[0]))
+        if answered:
+            html += (f'<div class="section-title"><h2>{h(lt["questions"])}</h2></div><div class="question-list">' + "".join(
+                f'<article><h3>{h(a["question"])}</h3><p>{h(a["answer"][:180] + ("…" if len(a["answer"]) > 180 else ""))}</p>'
+                f'{link(url(r) + "#answer-" + a["id"], lt["read_answer"], "small-link")}</article>'
+                for r, a in answered[:4]) + '</div>')
+        return html
+
+    body += "".join((home_extras() if name == "market_grid" and page == "home" else "") + components[name]()
+                    for name in blueprint["components"] if name != "rfq" or (page != "detail" and not contact_only))
     body += documents()
     if page in {"privacy", "terms"} and "content_list" not in blueprint["components"]:
         body += content_list()
@@ -360,6 +431,26 @@ def render(site_id, data, locale, route, args, *, public=None):
         path = f"{prefix}/{key}/{localized_route}"
         local_links.append(f'<a lang="{h(key)}"{current} href="{h(path)}">{h(LABELS[key])}</a>')
     footer = f'<footer><strong>{h(brand)}</strong><div>{link(url("privacy"),t["privacy"])} {link(url("contact"),t["contact"])}</div></footer>'
+    channel_names = {"whatsapp": "WhatsApp", "telegram": "Telegram"}
+    channels = [(safe_contact(kind, config), config.get("address") if kind == "email" else channel_names.get(kind, kind))
+                for kind, config in site["contact"].items()]
+    channels = [(target, label) for target, label in channels if target]
+    topbar = ""
+    if public is not None and categories:
+        if channels:
+            topbar = '<div class="topbar"><div>' + "".join(link(target, label) for target, label in channels) + '</div></div>'
+        home_intro = localized.get("home", {}).get("intro") or t["intro"]
+        columns = [
+            f'<div><strong class="footer-brand">{h(brand)}</strong><p>{h(home_intro)}</p></div>',
+            f'<div><h2>{h(lt["categories"])}</h2><ul>' + "".join(
+                f'<li>{link(category_anchor(c), c["labels"][locale])}</li>' for c, _ in grouped(public_catalog) if c)
+            + '</ul></div>',
+            f'<div><h2>{h(lt["quick_links"])}</h2><ul>' + "".join(
+                f'<li>{link(url(p), t.get(p, p))}</li>' for p in [*site["navigation"], "privacy"]) + '</ul></div>',
+            f'<div><h2>{h(t["contact"])}</h2><ul>' + "".join(
+                f'<li>{link(target, label)}</li>' for target, label in channels) + '</ul></div>',
+        ]
+        footer = f'<footer class="site-footer"><div class="footer-columns">{"".join(columns)}</div></footer>'
     banner = f'<div class="preview">{h(t["preview"])}</div>' if public is None else ""
     language_label = h(LANGUAGE_NAV[locale])
     current_language = h(LABELS[locale])
@@ -368,7 +459,7 @@ def render(site_id, data, locale, route, args, *, public=None):
         f'{current_language}</summary><nav class="language-options" aria-label="{language_label}">'
         f'{"".join(local_links)}</nav></details>'
     )
-    top = f'{banner}<header><div class="masthead">{link(url("home"),brand,"brand")}{language_nav}</div><nav class="main-nav">{nav}</nav></header>'
+    top = f'{banner}{topbar}<header><div class="masthead">{link(url("home"),brand,"brand")}{language_nav}</div><nav class="main-nav">{nav}</nav></header>'
     canonical = url(route or "home")
     indexable = public is not None and public.get("indexable", False) and eligible(data,locale,route)
     alternates = ""
@@ -422,6 +513,8 @@ def render(site_id, data, locale, route, args, *, public=None):
         if page == "home":
             head += seo.json_ld(seo.website(origin=origin, brand=brand, url=canonical, locale=locale))
         if page == "catalog" and public_catalog:
-            head += seo.json_ld(seo.item_list(title, [(product_name(x), origin + url("detail/" + x["id"]))
-                                                      for x in public_catalog]))
+            for category, members in grouped(public_catalog) if categories else [(None, public_catalog)]:
+                name = category["labels"][locale] if category else title
+                head += seo.json_ld(seo.item_list(name, [(product_name(x), origin + url("detail/" + x["id"]))
+                                                         for x in members]))
     return shell(page_title, f"{top}<main>{body}</main>{footer}",locale,head,site["theme"],indexable=indexable)

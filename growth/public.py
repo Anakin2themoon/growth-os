@@ -62,6 +62,26 @@ def company_documents(root, entries, locales):
     return documents, images
 
 
+def catalog_categories(entries, locales, items):
+    """Validate release catalog categories: [{id, labels{locale}, items[]}], each item in at most one."""
+    if not isinstance(entries, list) or len(entries) > 12:
+        raise ValueError("Invalid catalog category list")
+    seen_ids, seen_items, result = set(), set(), []
+    for entry in entries:
+        category_id, labels, members = entry.get("id"), entry.get("labels"), entry.get("items")
+        if (not isinstance(category_id, str) or not re.fullmatch(r"[a-z][a-z0-9-]{0,39}", category_id)
+                or category_id in seen_ids or not isinstance(labels, dict) or not isinstance(members, list)
+                or not all(isinstance(labels.get(locale), str) and 0 < len(labels[locale].strip()) <= 60
+                           for locale in locales)):
+            raise ValueError(f"Invalid catalog category: {category_id}")
+        if not members or set(members) - set(items) or seen_items & set(members) or len(set(members)) != len(members):
+            raise ValueError(f"Catalog category items are unknown or repeated: {category_id}")
+        seen_ids.add(category_id)
+        seen_items.update(members)
+        result.append(dict(id=category_id, labels={locale: labels[locale] for locale in locales}, items=list(members)))
+    return result
+
+
 class Release:
     def __init__(self, path):
         config = json.loads(path.read_bytes())
@@ -124,6 +144,8 @@ class Release:
                         contact_reply_days=reply_days,
                         contact={k:v for k,v in site["contact"].items() if k in config["contact_channels"]})
         self.data = dict(site=settings,catalog=catalog,markets=data["markets"],pages=data["pages"],questions=[],company_documents=documents)
+        self.data["categories"] = catalog_categories(config.get("catalog_categories", []), self.locales,
+                                                     [row["id"] for row in catalog])
         self.items = {row["id"] for row in catalog}
         self.markets = {row["country_code"] for row in data["markets"]}
         self.pages = {row["id"] for row in data["pages"]} - {"item","market","rfq","terms"}
