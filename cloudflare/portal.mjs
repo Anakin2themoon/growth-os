@@ -17,6 +17,11 @@ function asset(env, url, name, method) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if ((config.aliases || []).includes(url.host)) {
+      url.protocol = "https:";
+      url.host = publicHost;
+      return redirect(url.href, 301);
+    }
     if (url.protocol === "http:" && url.host === publicHost) {
       url.protocol = "https:";
       return redirect(url.href, 308);

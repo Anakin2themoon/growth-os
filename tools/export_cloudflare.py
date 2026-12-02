@@ -18,7 +18,7 @@ def write(path, content):
     path.write_bytes(content.encode("utf-8") if isinstance(content, str) else content)
 
 
-def export(release, origin, output, name):
+def export(release, origin, output, name, aliases=()):
     if not release.contact_only:
         raise ValueError("The edge exporter requires a contact-only release")
     if output.exists():
@@ -65,12 +65,13 @@ def export(release, origin, output, name):
     write(output / "routing.json", json.dumps(dict(
         origin=origin, default=default, routes=routes, contact=contact, indexnow=indexnow,
         verification_files=["/" + filename for filename in release.verification_files],
+        aliases=list(aliases),
     ), ensure_ascii=False))
     write(output / "portal.mjs", WORKER.read_bytes())
     write(output / "wrangler.json", json.dumps({
         "name": name, "main": "portal.mjs", "compatibility_date": "2026-12-01",
         "workers_dev": False, "preview_urls": False,
-        "routes": [{"pattern": urlsplit(origin).netloc, "custom_domain": True}],
+        "routes": [{"pattern": host, "custom_domain": True} for host in [urlsplit(origin).netloc, *aliases]],
         "assets": {"directory": "./assets", "binding": "ASSETS", "html_handling": "none",
                    "run_worker_first": ["/*", "!/media/*", "!/style.css"]},
     }, indent=2))
@@ -83,12 +84,17 @@ def main():
     parser.add_argument("--origin", required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--name", required=True, help="Cloudflare Worker name")
+    parser.add_argument("--alias", action="append", default=[],
+                        help="Extra hostname (e.g. www.example.com) that 301-redirects to the origin")
     args = parser.parse_args()
     host = urlsplit(args.origin)
     if (host.scheme != "https" or not host.hostname or host.username or host.password
             or host.netloc != host.hostname or host.path or host.query or host.fragment):
         parser.error("Use the final HTTPS domain with no port or path")
-    export(Release(args.release), args.origin, args.output, args.name)
+    for alias in args.alias:
+        if not alias or "/" in alias or ":" in alias or alias == host.hostname:
+            parser.error("--alias takes a bare hostname different from the origin")
+    export(Release(args.release), args.origin, args.output, args.name, args.alias)
 
 
 if __name__ == "__main__":
