@@ -135,6 +135,10 @@ class Release:
         self.verification_files = load_webmaster_verification(
             path.parent, yandex=config.get("yandex_verification_file"), bing=config.get("bing_verification_file"),
         )
+        # The IndexNow key is public by protocol (served at /<key>.txt), so the release may carry it.
+        self.indexnow_key = config.get("indexnow_key", "")
+        if self.indexnow_key and not re.fullmatch(r"[A-Za-z0-9-]{8,128}", str(self.indexnow_key)):
+            raise ValueError("Invalid indexnow_key in release")
 
     @property
     def standard_paths(self):
@@ -366,7 +370,8 @@ def run():
     server = PreviewServer(("127.0.0.1",args.port),PublicHandler)
     server.store, server.release, server.inbox_tenant = store, release, inbox_tenant
     server.origin, server.host, server.indexable = origin, parsed.netloc, not loopback
-    server.search_verification, server.indexnow_key = verification, indexnow_key
+    server.search_verification = verification
+    server.indexnow_key = indexnow_key or ("" if loopback else release.indexnow_key)
     server.login = GoogleLogin(store,origin,client_id,secret) if enable_login else None
     if args.staff_port:
         staff = PreviewServer(("127.0.0.1",args.staff_port),StaffHandler)

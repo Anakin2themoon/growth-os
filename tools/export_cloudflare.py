@@ -25,6 +25,7 @@ def export(release, origin, output, name, aliases=(), state_file=None):
     if output.exists():
         raise ValueError("Choose a new export directory")
     verification, indexnow = search_settings(os.environ)
+    indexnow = indexnow or getattr(release, "indexnow_key", "")
     assets = output / "assets"
     default = release.data["site"]["default_locale"]
     routes, contact, pages = {}, {}, {}
