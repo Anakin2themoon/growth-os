@@ -51,7 +51,10 @@ export async function accessIdentity(request, env, now = Date.now()) {
 }
 
 // ---- Health checks --------------------------------------------------------------------------
-export async function runChecks(env, config) {
+// A Worker cannot fetch its own custom domain (same-zone subrequests go to the empty origin: 522),
+// so checks run each URL through the Worker's own router. External DNS/TLS reachability is covered
+// by tools/seo_audit.py, which runs from outside Cloudflare on every deploy and weekly.
+export async function runChecks(env, config, handle) {
   if (!env.TRAFFIC) return 0;
   const ts = new Date().toISOString();
   const targets = [
@@ -62,7 +65,7 @@ export async function runChecks(env, config) {
     const start = Date.now();
     let status = 0;
     try {
-      const response = await fetch(url, { redirect: "manual", headers: { "User-Agent": "GrowthOS-Audit health-check" } });
+      const response = await handle(new Request(url, { headers: { "User-Agent": "GrowthOS-Audit health-check" } }));
       status = response.status;
     } catch {}
     return [url, status, Date.now() - start, status === expected ? 1 : 0];
@@ -175,7 +178,7 @@ ${notice ? `<p class="notice">${esc(notice)}</p>` : ""}
   return page(200, html);
 }
 
-export async function admin(request, env, config) {
+export async function admin(request, env, config, handle) {
   const url = new URL(request.url);
   const email = await accessIdentity(request, env);
   if (email === null) {
@@ -185,7 +188,7 @@ export async function admin(request, env, config) {
     if (request.method !== "POST" || request.headers.get("Origin") !== config.origin) {
       return new Response("Method not allowed", { status: 405 });
     }
-    const count = await runChecks(env, config);
+    const count = await runChecks(env, config, handle);
     return dashboard(env, config, email, `已完成 ${count} 项巡检`);
   }
   if (url.pathname !== "/admin" && url.pathname !== "/admin/") return new Response("Not found", { status: 404 });

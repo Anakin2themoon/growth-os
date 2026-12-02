@@ -49,13 +49,13 @@ async function contactPing(request, env, url) {
 
 export default {
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(runChecks(env, config));
+    ctx.waitUntil(runChecks(env, config, (request) => route(request, env)));
   },
 
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.host === publicHost && (url.pathname === "/admin" || url.pathname.startsWith("/admin/"))) {
-      return admin(request, env, config);
+      return admin(request, env, config, (inner) => route(inner, env));
     }
     if (url.host === publicHost && url.pathname.startsWith("/go/")) return contactPing(request, env, url);
     const response = await route(request, env);
