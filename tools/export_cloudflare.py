@@ -2,12 +2,13 @@
 import argparse
 import json
 import os
+from datetime import date
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from growth import portal, seo
 from growth.i18n import translations
-from growth.public import Release
+from growth.public import CLEAN_PARAMS, Release
 from growth.search_content import available, eligible, search_settings
 
 WORKER = Path(__file__).resolve().parents[1] / "cloudflare" / "portal.mjs"
@@ -18,7 +19,7 @@ def write(path, content):
     path.write_bytes(content.encode("utf-8") if isinstance(content, str) else content)
 
 
-def export(release, origin, output, name, aliases=()):
+def export(release, origin, output, name, aliases=(), state_file=None):
     if not release.contact_only:
         raise ValueError("The edge exporter requires a contact-only release")
     if output.exists():
@@ -26,7 +27,7 @@ def export(release, origin, output, name, aliases=()):
     verification, indexnow = search_settings(os.environ)
     assets = output / "assets"
     default = release.data["site"]["default_locale"]
-    routes, contact = {}, {}
+    routes, contact, pages = {}, {}, {}
     for locale in release.locales:
         localized = release.data.get("search", {}).get(locale, {})
         t = translations(locale)
@@ -52,14 +53,21 @@ def export(release, origin, output, name, aliases=()):
                 context["verification"] = verification
             html = portal.render(release.site, release.data, locale, route, {}, public=context)
             write(assets / (path.lstrip("/") + ".html"), html)
+            if indexable:
+                pages[origin + path] = html
 
     for path, content in release.figures.items():
         write(assets / "media" / release.site / path, content)
     write(assets / "style.css", Path(portal.__file__).with_name("style.css").read_bytes())
     for path, content in seo.icon_files(release.data["site"]).items():
         write(assets / path, content)
-    write(assets / "robots.txt", f"User-agent: *\nDisallow: /auth/\nSitemap: {origin}/sitemap.xml\n")
-    write(assets / "sitemap.xml", release.sitemap(origin))
+    previous = json.loads(state_file.read_text(encoding="utf-8")) if state_file and state_file.exists() else {}
+    state, changed, removed = seo.page_state(pages, previous, date.today().isoformat())
+    write(output / "page-state.json", json.dumps(state, indent=1, sort_keys=True))
+    write(output / "changed-urls.json", json.dumps(dict(changed=changed, removed=removed), indent=1))
+    write(assets / "robots.txt", seo.robots_txt(origin, ["/auth/"], CLEAN_PARAMS))
+    write(assets / "sitemap.xml", release.sitemap(origin, {url: row["lastmod"] for url, row in state.items()}))
+    write(assets / "llms.txt", seo.llms_txt(release, origin))
     for filename, content in release.verification_files.items():
         write(assets / filename, content)
     if indexnow:
@@ -78,7 +86,8 @@ def export(release, origin, output, name, aliases=()):
                    "run_worker_first": ["/*", "!/media/*", "!/style.css", "!/icons/*", "!/favicon.ico",
                                         "!/apple-touch-icon.png", "!/site.webmanifest"]},
     }, indent=2))
-    print(f"Exported {len(routes)} pages, {sum(routes.values())} sitemap URLs and {len(release.figures)} images")
+    print(f"Exported {len(routes)} pages, {sum(routes.values())} sitemap URLs and {len(release.figures)} images; "
+          f"{len(changed)} changed and {len(removed)} removed since the tracked state")
 
 
 def main():
@@ -87,6 +96,7 @@ def main():
     parser.add_argument("--origin", required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--name", required=True, help="Cloudflare Worker name")
+    parser.add_argument("--state", type=Path, help="Page-hash state of the previous release (lastmod and IndexNow)")
     parser.add_argument("--alias", action="append", default=[],
                         help="Extra hostname (e.g. www.example.com) that 301-redirects to the origin")
     args = parser.parse_args()
@@ -97,7 +107,7 @@ def main():
     for alias in args.alias:
         if not alias or "/" in alias or ":" in alias or alias == host.hostname:
             parser.error("--alias takes a bare hostname different from the origin")
-    export(Release(args.release), args.origin, args.output, args.name, args.alias)
+    export(Release(args.release), args.origin, args.output, args.name, args.alias, args.state)
 
 
 if __name__ == "__main__":

@@ -168,6 +168,12 @@ class PublicTests(unittest.TestCase):
             status, headers, _ = self.call("HEAD", path)
             self.assertEqual((status, headers["Content-Type"]), (200, mime))
             self.assertGreater(int(headers["Content-Length"]), 0)
+        robots = self.call("GET", "/robots.txt")[2]
+        for crawler in ("Googlebot", "Bingbot", "YandexBot", "Applebot", "OAI-SearchBot", "PerplexityBot"):
+            self.assertIn(f"User-agent: {crawler}\n", robots)
+        self.assertIn("Clean-param: item&destination_country", robots)
+        self.assertIn("Disallow: /en/rfq", robots)
+        self.assertTrue(robots.endswith("Sitemap: https://example.invalid/sitemap.xml\n"))
         self.server.indexable = False
         self.assertNotIn("og:title", self.call("GET", "/en/home")[2])
 

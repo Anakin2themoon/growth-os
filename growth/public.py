@@ -9,7 +9,7 @@ import os
 import re
 from datetime import date
 from pathlib import Path
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 from xml.sax.saxutils import escape
 
 from PIL import Image
@@ -26,6 +26,8 @@ TENANT = "public-inquiries"
 LOCAL_TENANT = "local-google-inquiries"
 TRACKING = ("utm_source","utm_medium","utm_campaign")
 CONTINUATION = ("item","destination_country",*TRACKING)
+# Query parameters that never change page content; Yandex folds them into one URL.
+CLEAN_PARAMS = ("item&destination_country&utm_source&utm_medium&utm_campaign",)
 
 
 def company_documents(root, entries, locales):
@@ -142,12 +144,26 @@ class Release:
         guides = {route for route in self.data.get("search", {}).get(locale, {}) if GUIDE.fullmatch(route)}
         return sorted(route for route in self.standard_paths | guides if available(self.data, locale, route))
 
-    def sitemap(self, origin):
+    def sitemap(self, origin, lastmod=None):
+        """XML sitemap with image entries; lastmod comes from tracked page hashes when available."""
+        images = {row["id"]: row["media"][0]["path"] for row in self.data["catalog"] if row["media"]}
         urls = []
         for locale in self.locales:
-            urls.extend(f"<url><loc>{escape(origin + '/' + locale + '/' + path)}</loc></url>"
-                        for path in self.page_paths(locale) if eligible(self.data,locale,path))
-        return '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(urls) + "</urlset>"
+            for path in self.page_paths(locale):
+                if not eligible(self.data, locale, path):
+                    continue
+                loc = origin + "/" + locale + "/" + path
+                entry = f"<loc>{escape(loc)}</loc>"
+                if lastmod and lastmod.get(loc):
+                    entry += f"<lastmod>{escape(lastmod[loc])}</lastmod>"
+                name, _, entity = path.partition("/")
+                if name == "detail" and entity in images:
+                    image = f"{origin}/media/{self.site}/{quote(images[entity], safe='/')}"
+                    entry += f"<image:image><image:loc>{escape(image)}</image:loc></image:image>"
+                urls.append(f"<url>{entry}</url>")
+        return ('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+                'xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' + "".join(urls) + "</urlset>")
+
 
 
 class PublicHandler(Handler):
@@ -177,11 +193,11 @@ class PublicHandler(Handler):
         if route == ["robots.txt"]:
             robots = "User-agent: *\nDisallow: /\n"
             if server.indexable:
-                robots = "User-agent: *\nDisallow: /auth/\n"
-                if not release.contact_only:
-                    robots += "".join(f"Disallow: /{lang}/rfq\n" for lang in release.locales)
-                robots += f"Sitemap: {server.origin}/sitemap.xml\n"
+                disallow = ["/auth/"] + ([] if release.contact_only else [f"/{lang}/rfq" for lang in release.locales])
+                robots = seo.robots_txt(server.origin, disallow, CLEAN_PARAMS)
             return self.reply(200,robots,"text/plain; charset=utf-8")
+        if route == ["llms.txt"] and server.indexable and hasattr(release, "page_paths"):
+            return self.reply(200, seo.llms_txt(release, server.origin), "text/plain; charset=utf-8", indexable=True)
         if route == ["sitemap.xml"] and server.indexable:
             return self.reply(200,release.sitemap(server.origin),"application/xml; charset=utf-8")
         if server.indexable and len(route) == 1:

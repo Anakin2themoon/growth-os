@@ -45,7 +45,7 @@ export default {
       headers.set("X-Robots-Tag", "noindex");
       return new Response(proof.body, { status: proof.status, headers });
     }
-    if (path === "/robots.txt" || path === "/sitemap.xml"
+    if (path === "/robots.txt" || path === "/sitemap.xml" || path === "/llms.txt"
         || (config.indexnow && path === "/" + config.indexnow + ".txt")) {
       return asset(env, url, path, method);
     }

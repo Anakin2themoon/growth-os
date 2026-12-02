@@ -3,11 +3,14 @@
 Everything is derived from release data (brand, theme, locales, catalog), so the
 module stays industry-neutral.
 """
+import hashlib
 import io
 import json
 from html import escape
 
 from PIL import Image, ImageDraw, ImageFont
+
+from .search_content import eligible
 
 # Open Graph wants language_TERRITORY. Unknown locales fall back to the bare code.
 OG_LOCALE = {
@@ -173,3 +176,55 @@ def robots_txt(origin, disallow=("/auth/",), clean_params=()):
     lines = [f"User-agent: {bot}\n{rules}{yandex_clean if bot == 'YandexBot' else ''}Allow: /\n" for bot in CRAWLERS]
     lines.append(f"User-agent: *\n{rules}")
     return "\n".join(lines) + f"\nSitemap: {origin}/sitemap.xml\n"
+
+
+def page_title(data, locale, route, fallback):
+    entry = data.get("search", {}).get(locale, {}).get(route, {})
+    return entry.get("heading") or entry.get("title") or fallback
+
+
+def llms_txt(release, origin):
+    """A plain-text map of the portal for answer engines (llmstxt.org format)."""
+    data, site = release.data, release.data["site"]
+    default = site["default_locale"]
+    brand = site.get("brand_names", {}).get(default) or site["brand"]["name"]
+    home = data.get("search", {}).get(default, {}).get("home", {})
+    summary = home.get("intro") or home.get("description") or ""
+    lines = [f"# {brand}", ""]
+    if summary:
+        lines += [f"> {summary}", ""]
+    if home.get("description") and home.get("description") != summary:
+        lines += [home["description"], ""]
+    lines += [f"Languages: {', '.join(release.locales)}. Every page has hreflang alternates; "
+              f"the full URL list is in {origin}/sitemap.xml.", ""]
+    for locale in release.locales:
+        paths = [p for p in release.page_paths(locale) if eligible(data, locale, p)]
+        if not paths:
+            continue
+        core = [p for p in paths if "/" not in p and p != "privacy"]
+        guides = [p for p in paths if p.startswith("guide/")]
+        details = [p for p in paths if p.startswith("detail/")]
+        markets = [p for p in paths if p.startswith("market/")]
+        lines.append(f"## {locale}")
+        for group in (core, guides, details[:12], markets[:12]):
+            lines += [f"- [{page_title(data, locale, p, p)}]({origin}/{locale}/{p})" for p in group]
+        lines.append("")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def page_state(pages, previous, today):
+    """Track per-page content hashes so lastmod and IndexNow reflect real changes.
+
+    pages: {url: html}. previous: {url: {"sha256", "lastmod"}}. Returns (state, changed_urls).
+    """
+    state, changed = {}, []
+    for url, html in sorted(pages.items()):
+        digest = hashlib.sha256(html.encode("utf-8") if isinstance(html, str) else html).hexdigest()
+        old = previous.get(url)
+        if old and old.get("sha256") == digest:
+            state[url] = old
+        else:
+            state[url] = {"sha256": digest, "lastmod": today}
+            changed.append(url)
+    removed = sorted(set(previous) - set(pages))
+    return state, changed, removed
