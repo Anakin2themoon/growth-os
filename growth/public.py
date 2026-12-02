@@ -14,7 +14,7 @@ from xml.sax.saxutils import escape
 
 from PIL import Image
 
-from . import admin, portal
+from . import admin, portal, seo
 from .google_login import GoogleLogin
 from .i18n import TEXT
 from .packages import read_package
@@ -168,6 +168,12 @@ class PublicHandler(Handler):
             return self.json(200,{"status":"ok"})
         if route == ["style.css"]:
             return self.reply(200,Path(portal.__file__).with_name("style.css").read_bytes(),"text/css; charset=utf-8")
+        static = "/".join(route)
+        if static in seo.ICON_FILES:
+            files = getattr(release, "_icon_files", None)
+            if files is None:
+                files = release._icon_files = seo.icon_files(release.data["site"])
+            return self.reply(200, files[static], seo.ICON_TYPES[Path(static).suffix])
         if route == ["robots.txt"]:
             robots = "User-agent: *\nDisallow: /\n"
             if server.indexable:

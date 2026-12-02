@@ -152,6 +152,25 @@ class PublicTests(unittest.TestCase):
         self.assertEqual(self.call("GET", "/robots.txt")[2], "User-agent: *\nDisallow: /\n")
         self.assertNotIn("google-site-verification", self.call("GET", "/en/home")[2])
 
+    def test_social_structured_data_and_icons(self):
+        status, _, home = self.call("GET", "/en/home")
+        self.assertEqual(status, 200)
+        for snippet in ('<meta property="og:url" content="https://example.invalid/en/home">',
+                        '<meta property="og:locale" content="en_US">',
+                        '<meta property="og:locale:alternate" content="zh_CN">',
+                        '<link rel="apple-touch-icon" href="/apple-touch-icon.png">',
+                        '"@type": "Organization"', '"@type": "WebSite"'):
+            self.assertIn(snippet, home)
+        self.assertIn('"@type": "ItemList"', self.call("GET", "/en/catalog")[2])
+        self.assertNotIn("FAQPage", home)
+        for path, mime in (("/favicon.ico", "image/x-icon"), ("/apple-touch-icon.png", "image/png"),
+                           ("/icons/icon-512.png", "image/png"), ("/site.webmanifest", "application/manifest+json")):
+            status, headers, _ = self.call("HEAD", path)
+            self.assertEqual((status, headers["Content-Type"]), (200, mime))
+            self.assertGreater(int(headers["Content-Length"]), 0)
+        self.server.indexable = False
+        self.assertNotIn("og:title", self.call("GET", "/en/home")[2])
+
     def test_published_answer_requires_approved_routes_and_safe_sources(self):
         answer = {
             "id": "sample-criteria", "question": "Which criteria matter?",

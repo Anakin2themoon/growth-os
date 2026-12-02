@@ -3,6 +3,7 @@ from html import escape
 from urllib.parse import quote, urlencode, urlsplit
 from uuid import uuid4
 
+from . import seo
 from .contact_text import contact_copy
 from .regional_i18n import MEDIA
 from .i18n import LABELS, LANGUAGE_NAV, TEXT, translations
@@ -392,8 +393,35 @@ def render(site_id, data, locale, route, args, *, public=None):
             payload = json.dumps(crumbs,ensure_ascii=False).replace("<","\\u003c")
             alternates += f'<script type="application/ld+json">{payload}</script>'
     description = search_entry.get("description",t["intro"])
+    page_title = f'{search_entry.get("title", title)} | {brand}' if search_entry else f"{brand} · {title}"
     verification = "".join(f'<meta name="{h(name)}" content="{h(value)}">'
                            for name, value in public.get("verification", {}).items()) if indexable else ""
     head = f'<meta name="description" content="{h(description)}"><link rel="canonical" href="{h(canonical)}">{alternates}{verification}'
-    return shell(f'{search_entry.get("title", title)} | {brand}' if search_entry else f"{brand} · {title}",
-                 f"{top}<main>{body}</main>{footer}",locale,head,site["theme"],indexable=indexable)
+    if public is not None:
+        head += seo.icon_links(site)
+    if indexable:
+        origin = public["origin"]
+        item = next((x for x in data["catalog"] if x["id"] == entity), None) if page == "detail" else None
+        featured = item if item and item["media"] else next((x for x in public_catalog if x["media"]), None)
+        image = image_alt = None
+        if featured:
+            image = f'{origin}/media/{site_id}/{quote(featured["media"][0]["path"], safe="/")}'
+            image_alt = product_name(featured)
+        head += seo.social_tags(title=page_title, description=description, url=canonical, locale=locale,
+                                locales=[key for key in localized_groups if eligible(data, key, route)],
+                                brand=brand, image=image, image_alt=image_alt,
+                                kind="article" if page in {"detail", "market", "guide"} else "website")
+        if page in {"home", "about"}:
+            email = site["contact"].get("email", {})
+            phone = site["contact"].get("whatsapp", {})
+            org = seo.organization(origin=origin, brand=brand, locale_home=origin + url("home"), locales=enabled,
+                                   email=email.get("address") if email.get("enabled") else None)
+            if phone.get("enabled") and isinstance(phone.get("phone"), str) and org.get("contactPoint"):
+                org["contactPoint"][0]["telephone"] = phone["phone"]
+            head += seo.json_ld(org)
+        if page == "home":
+            head += seo.json_ld(seo.website(origin=origin, brand=brand, url=canonical, locale=locale))
+        if page == "catalog" and public_catalog:
+            head += seo.json_ld(seo.item_list(title, [(product_name(x), origin + url("detail/" + x["id"]))
+                                                      for x in public_catalog]))
+    return shell(page_title, f"{top}<main>{body}</main>{footer}",locale,head,site["theme"],indexable=indexable)

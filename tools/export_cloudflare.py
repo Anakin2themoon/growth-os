@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from growth import portal
+from growth import portal, seo
 from growth.i18n import translations
 from growth.public import Release
 from growth.search_content import available, eligible, search_settings
@@ -56,6 +56,8 @@ def export(release, origin, output, name, aliases=()):
     for path, content in release.figures.items():
         write(assets / "media" / release.site / path, content)
     write(assets / "style.css", Path(portal.__file__).with_name("style.css").read_bytes())
+    for path, content in seo.icon_files(release.data["site"]).items():
+        write(assets / path, content)
     write(assets / "robots.txt", f"User-agent: *\nDisallow: /auth/\nSitemap: {origin}/sitemap.xml\n")
     write(assets / "sitemap.xml", release.sitemap(origin))
     for filename, content in release.verification_files.items():
@@ -73,7 +75,8 @@ def export(release, origin, output, name, aliases=()):
         "workers_dev": False, "preview_urls": False,
         "routes": [{"pattern": host, "custom_domain": True} for host in [urlsplit(origin).netloc, *aliases]],
         "assets": {"directory": "./assets", "binding": "ASSETS", "html_handling": "none",
-                   "run_worker_first": ["/*", "!/media/*", "!/style.css"]},
+                   "run_worker_first": ["/*", "!/media/*", "!/style.css", "!/icons/*", "!/favicon.ico",
+                                        "!/apple-touch-icon.png", "!/site.webmanifest"]},
     }, indent=2))
     print(f"Exported {len(routes)} pages, {sum(routes.values())} sitemap URLs and {len(release.figures)} images")
 
