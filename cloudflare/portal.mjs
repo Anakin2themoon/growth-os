@@ -18,6 +18,7 @@ function asset(env, url, name, method) {
 // label, path, status and country are stored: no IP address, no full user agent.
 function classify(request, url) {
   const agent = (request.headers.get("User-Agent") || "").toLowerCase();
+  if (agent.includes("growthos-audit")) return null; // our own seo_audit runs borrow crawler agents
   const bot = (config.ai_bots || []).find((name) => agent.includes(name.toLowerCase()));
   if (bot) return ["bot", bot];
   const source = url.searchParams.get("utm_source") || "";

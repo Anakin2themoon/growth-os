@@ -32,8 +32,11 @@ ANSWER_BOTS = ("OAI-SearchBot", "GPTBot", "PerplexityBot", "ClaudeBot", "Google-
 BROWSER = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 
 
+AUDIT_TAG = " GrowthOS-Audit"  # lets the Worker leave audit requests out of AI traffic counts
+
+
 def fetch(url, agent=BROWSER, method="GET"):
-    request = urllib.request.Request(url, method=method, headers={"User-Agent": agent})
+    request = urllib.request.Request(url, method=method, headers={"User-Agent": agent + AUDIT_TAG})
     opener = urllib.request.build_opener(NoRedirect)
     try:
         with opener.open(request, timeout=30) as response:
