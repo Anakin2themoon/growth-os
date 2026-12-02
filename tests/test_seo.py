@@ -2,7 +2,12 @@ import json
 import unittest
 
 from growth import seo
-from tools import indexnow_submit, seo_audit
+import os
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+
+from tools import ai_citation_sampler as sampler, indexnow_submit, seo_audit
 
 
 class SeoToolTests(unittest.TestCase):
@@ -53,6 +58,34 @@ class SeoToolTests(unittest.TestCase):
         self.assertIn('content="ar_AR"', tags)
         self.assertIn('og:locale:alternate" content="en_US"', tags)
         self.assertIn('twitter:card" content="summary_large_image"', tags)
+
+    def test_citation_sampler_plan_api_and_manual_sheet(self):
+        queue = [{"locale": "kk", "answer_id": "a1", "question": "Q1", "target_url": "https://a.example/kk/x#answer-a1"},
+                 {"locale": "vi", "answer_id": "a2", "question": "Q2", "target_url": "https://a.example/vi/y#answer-a2"}]
+        plan = [{"engine": "openai", "market": "KZ", "locales": ["kk"]},
+                {"engine": "gemini", "market": "VN", "locales": ["vi"]}]
+        fake = {"openai": (lambda q, m, l: ("answer", ["https://a.example/kk/x", "ftp://bad"]), ("OPENAI_API_KEY",)),
+                "gemini": (lambda q, m, l: (_ for _ in ()).throw(TimeoutError("slow")), ("GEMINI_API_KEY",))}
+        with patch.dict(sampler.PROVIDERS, fake), patch.dict(os.environ, {"OPENAI_API_KEY": "k", "GEMINI_API_KEY": "k"}):
+            records, skipped = sampler.run(queue, plan, None, 4, 0)
+        self.assertEqual(skipped, set())
+        self.assertEqual([r["status"] for r in records], ["answer", "failed"])
+        self.assertEqual(records[0]["cited_urls"], ["https://a.example/kk/x"])
+        self.assertEqual(records[0]["market"], "KZ")
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(sampler.run(queue, plan, ["openai"], 4, 0), ([], {"openai"}))
+        with tempfile.TemporaryDirectory() as temp:
+            sheet = Path(temp) / "sheet.csv"
+            sampler.manual_sheet(queue, plan, None, 4, sheet)
+            text = sheet.read_text(encoding="utf-8-sig")
+            self.assertIn("chatgpt.com/?hints=search&q=Q1", text)
+            lines = text.splitlines()
+            self.assertTrue(lines[1].endswith(",,,,"))
+            lines[1] = lines[1][:-4] + ",2026-12-02T09:00:00+08:00,answer,https://a.example/kk/x,"
+            sheet.write_text("\n".join(lines), encoding="utf-8-sig")
+            imported = sampler.from_sheet(sheet)
+        self.assertEqual(len(imported), 1)
+        self.assertEqual(imported[0]["cited_urls"], ["https://a.example/kk/x"])
 
 
 if __name__ == "__main__":
