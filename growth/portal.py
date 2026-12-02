@@ -408,8 +408,28 @@ def render(site_id, data, locale, route, args, *, public=None):
                 for r, a in answered[:4]) + '</div>')
         return html
 
-    body += "".join((home_extras() if name == "market_grid" and page == "home" else "") + components[name]()
+    def process(full):
+        """Ordered buying process from release data: a numbered strip on home, the full table on about."""
+        steps = (data.get("process") or {}).get("steps")
+        if public is None or not steps:
+            return ""
+        heading = f'<div class="section-title"><h2>{h(data["process"]["heading"][locale])}</h2></div>'
+        if not full:
+            strip = "".join(f'<li><span>{n}</span>{h(s["name"][locale])}</li>' for n, s in enumerate(steps, 1))
+            more = link(url("about") + "#process", lt["process_more"], "small-link")
+            return f'<section class="process">{heading}<ol class="process-strip">{strip}</ol>{more}</section>'
+        rows = "".join(
+            f'<li id="step-{h(s["id"])}"><span class="step-no">{n}</span><div><h3>{h(s["name"][locale])}</h3><dl>'
+            f'<dt>{h(lt["process_task"])}</dt><dd>{h(s["task"][locale])}</dd>'
+            f'<dt>{h(lt["process_output"])}</dt><dd>{h(s["output"][locale])}</dd></dl></div></li>'
+            for n, s in enumerate(steps, 1))
+        return f'<section class="process" id="process">{heading}<ol class="process-steps">{rows}</ol></section>'
+
+    body += "".join((home_extras() + process(False) if name == "market_grid" and page == "home" else "")
+                    + components[name]()
                     for name in blueprint["components"] if name != "rfq" or (page != "detail" and not contact_only))
+    if page == "about":
+        body += process(True)
     body += documents()
     if page in {"privacy", "terms"} and "content_list" not in blueprint["components"]:
         body += content_list()

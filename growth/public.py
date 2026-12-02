@@ -82,6 +82,27 @@ def catalog_categories(entries, locales, items):
     return result
 
 
+def procurement_process(entry, locales):
+    """Validate an optional ordered buying process: {heading{locale}, steps[{id, name, task, output}]}."""
+    if not entry:
+        return None
+    def text(labels, limit):
+        return (isinstance(labels, dict) and all(isinstance(labels.get(locale), str)
+                and 0 < len(labels[locale].strip()) <= limit for locale in locales))
+    steps = entry.get("steps") if isinstance(entry, dict) else None
+    if not text(entry.get("heading") if isinstance(entry, dict) else None, 100) or not isinstance(steps, list) \
+            or not 1 < len(steps) <= 16:
+        raise ValueError("Invalid procurement process")
+    ids = [step.get("id") if isinstance(step, dict) else None for step in steps]
+    if len(set(ids)) != len(ids) or not all(isinstance(i, str) and re.fullmatch(r"[a-z][a-z0-9-]{0,39}", i) for i in ids) \
+            or not all(text(step.get("name"), 80) and text(step.get("task"), 240) and text(step.get("output"), 240)
+                       for step in steps):
+        raise ValueError("Invalid procurement process step")
+    pick = lambda labels: {locale: labels[locale] for locale in locales}
+    return dict(heading=pick(entry["heading"]), steps=[
+        dict(id=s["id"], name=pick(s["name"]), task=pick(s["task"]), output=pick(s["output"])) for s in steps])
+
+
 class Release:
     def __init__(self, path):
         config = json.loads(path.read_bytes())
@@ -151,6 +172,7 @@ class Release:
                 or not all(isinstance(code, str) and re.fullmatch(r"\d{6}(\d{2}){0,2}", code) for code in hs_codes.values())):
             raise ValueError("Invalid hs_codes: catalog item IDs mapped to 6, 8 or 10 digit codes")
         self.data["hs_codes"] = dict(hs_codes)
+        self.data["process"] = procurement_process(config.get("procurement_process"), self.locales)
         self.items = {row["id"] for row in catalog}
         self.markets = {row["country_code"] for row in data["markets"]}
         self.pages = {row["id"] for row in data["pages"]} - {"item","market","rfq","terms"}

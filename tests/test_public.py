@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 from growth.google_login import GoogleLogin
 from growth.packages import read_package
-from growth.public import PublicHandler, StaffHandler, TENANT, catalog_categories
+from growth.public import PublicHandler, StaffHandler, TENANT, catalog_categories, procurement_process
 from growth.search_content import load_search_content, load_webmaster_verification, search_settings
 from growth.server import PreviewServer
 from growth.store import Store
@@ -201,6 +201,28 @@ class PublicTests(unittest.TestCase):
         self.assertIn('class="category-tile" href="/en/catalog#cat-vegetables"', home)
         self.assertIn('class="stats-strip"', home)
         self.assertIn('class="site-footer"', home)
+
+    def test_procurement_process_on_home_and_about(self):
+        loc = ("en", "zh")
+        both = lambda en, zh: {"en": en, "zh": zh}
+        step = lambda i: {"id": i, "name": both("Inquiry " + i, "询价"), "task": both("Collect needs", "收集需求"),
+                          "output": both("Inquiry record", "询价记录")}
+        with self.assertRaises(ValueError):
+            procurement_process({"heading": both("Process", "流程"), "steps": [step("a")]}, loc)
+        with self.assertRaises(ValueError):
+            procurement_process({"heading": both("Process", "流程"), "steps": [step("a"), step("a")]}, loc)
+        with self.assertRaises(ValueError):
+            procurement_process({"heading": {"en": "Process"}, "steps": [step("a"), step("b")]}, loc)
+        self.assertIsNone(procurement_process(None, loc))
+        self.release.data["process"] = procurement_process(
+            {"heading": both("Export process", "出口流程"), "steps": [step("a"), step("b")]}, loc)
+        home = self.call("GET", "/en/home")[2]
+        self.assertIn('<ol class="process-strip"><li><span>1</span>Inquiry a</li>', home)
+        self.assertIn('href="/en/about#process"', home)
+        self.release.pages = self.release.pages | {"about"}
+        about = self.call("GET", "/zh/about")[2]
+        self.assertIn('<section class="process" id="process"><div class="section-title"><h2>出口流程</h2>', about)
+        self.assertIn("<dt>核心任务</dt><dd>收集需求</dd><dt>主要产出</dt><dd>询价记录</dd>", about)
 
     def test_published_answer_requires_approved_routes_and_safe_sources(self):
         answer = {

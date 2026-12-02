@@ -1,6 +1,7 @@
 """Interface labels for the public portal's category, stats, guide and footer sections."""
 KEYS = ("categories", "items_n", "stat_products", "stat_categories", "stat_markets", "stat_languages",
-        "guides", "questions", "view_all", "quick_links", "read_answer", "hs_code", "cn_code")
+        "guides", "questions", "view_all", "quick_links", "read_answer", "hs_code", "cn_code",
+        "process_task", "process_output", "process_more")
 # HS heading (first 6 digits, international) and the full Chinese national tariff code.
 CODE_LABELS = {
     "en": ("HS code", "China customs code"), "zh": ("HS 编码", "中国海关商品编码"),
@@ -9,6 +10,20 @@ CODE_LABELS = {
     "uz": ("HS kodi", "XXR bojxona kodi"), "vi": ("Mã HS", "Mã hải quan Trung Quốc"),
     "th": ("รหัส HS", "รหัสศุลกากรจีน"), "id": ("Kode HS", "Kode pabean Tiongkok"),
     "ms": ("Kod HS", "Kod kastam China"),
+}
+# Column labels for the buying-process timeline and the home-page link to the full process.
+PROCESS_LABELS = {
+    "en": ("Core tasks", "Main deliverables", "See the full process"),
+    "zh": ("核心任务", "主要产出", "查看完整流程"),
+    "ru": ("Основные задачи", "Основные документы", "Весь процесс"),
+    "ar": ("المهام الرئيسية", "المخرجات الرئيسية", "عرض المراحل كاملة"),
+    "hy": ("Հիմնական առաջադրանքներ", "Հիմնական արդյունքներ", "Տեսնել ամբողջ գործընթացը"),
+    "kk": ("Негізгі міндеттер", "Негізгі нәтижелер", "Толық процесті көру"),
+    "uz": ("Asosiy vazifalar", "Asosiy natijalar", "To‘liq jarayonni ko‘rish"),
+    "vi": ("Công việc chính", "Kết quả chính", "Xem toàn bộ quy trình"),
+    "th": ("งานหลัก", "เอกสารที่ได้", "ดูขั้นตอนทั้งหมด"),
+    "id": ("Tugas utama", "Hasil utama", "Lihat seluruh proses"),
+    "ms": ("Tugas utama", "Hasil utama", "Lihat keseluruhan proses"),
 }
 TEXT = {
     "en": ("Product categories", "{n} products", "Products", "Categories", "Destination markets", "Languages",
@@ -37,4 +52,5 @@ TEXT = {
 
 
 def layout_text(locale):
-    return dict(zip(KEYS, TEXT.get(locale, TEXT["en"]) + CODE_LABELS.get(locale, CODE_LABELS["en"])))
+    return dict(zip(KEYS, TEXT.get(locale, TEXT["en"]) + CODE_LABELS.get(locale, CODE_LABELS["en"])
+                         + PROCESS_LABELS.get(locale, PROCESS_LABELS["en"])))
