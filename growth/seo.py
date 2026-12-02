@@ -215,6 +215,16 @@ def llms_txt(release, origin):
         lines += [home["description"], ""]
     lines += [f"Languages: {', '.join(release.locales)}. Every page has hreflang alternates; "
               f"the full URL list is in {origin}/sitemap.xml.", ""]
+    process = data.get("process")
+    if process:
+        # The buying process as plain facts (answer engines quote steps and documents directly).
+        lang = "en" if "en" in release.locales else default
+        lines += [f"## {process['heading'][lang]}", f"Full table: {origin}/{lang}/about#process", ""]
+        lines += [f"{n}. {s['name'][lang]}: {s['task'][lang]}. Deliverables: {s['output'][lang]}."
+                  for n, s in enumerate(process["steps"], 1)]
+        for flow in process.get("flows", []):
+            lines += ["", f"{flow['label'][lang]}: " + " → ".join(node[lang] for node in flow["nodes"])]
+        lines.append("")
     for locale in release.locales:
         paths = [p for p in release.page_paths(locale) if eligible(data, locale, p)]
         if not paths:
