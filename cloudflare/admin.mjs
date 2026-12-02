@@ -4,6 +4,14 @@
 // HTTP Basic login "admin" + the Worker secret ADMIN_PASSWORD. With neither configured it stays closed.
 
 const ENGINES = ["Googlebot", "bingbot", "YandexBot", "Applebot"];
+// What the site owner can do when an engine has not crawled yet. Applebot has no webmaster console:
+// it finds sites through links, so its absence is a note rather than an alert.
+const ENGINE_HELP = {
+  Googlebot: ["alert", "Google 已停用匿名提交，需要在 Google Search Console 验证网站并提交站点地图"],
+  bingbot: ["alert", "已通过 IndexNow 推送；在 Bing Webmaster 点击验证（验证文件已上线）并提交站点地图可加快抓取"],
+  YandexBot: ["alert", "已通过 IndexNow 推送；请在 Yandex Webmaster 确认验证和站点地图"],
+  Applebot: ["note", "Apple 没有站长平台，Applebot 通过外部链接发现网站；站外内容发布后会逐步抓取"],
+};
 const adminPolicy = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 const esc = (value) => String(value ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
@@ -125,7 +133,7 @@ const day = (ts) => esc(String(ts || "").replace("T", " ").slice(0, 16));
 
 export async function dashboard(env, config, email, notice = "") {
   if (!env.TRAFFIC) return page(503, "<p>D1 binding TRAFFIC is not configured.</p>");
-  const [engines, daily, referrals, clickChannels, clickPages, clickLocales, checks, lastCheck, audits, deploys, totals] = await Promise.all([
+  const [engines, daily, referrals, clickChannels, clickPages, clickLocales, checks, lastCheck, audits, deploys, totals, tracking] = await Promise.all([
     all(env, `SELECT label, MAX(ts) AS last, SUM(ts >= ${since(7)}) AS d7, SUM(ts >= ${since(30)}) AS d30, SUM(status >= 400) AS errors FROM hits WHERE kind = 'bot' GROUP BY label ORDER BY d30 DESC`),
     all(env, `SELECT substr(ts, 1, 10) AS day, label, COUNT(*) AS n FROM hits WHERE kind = 'bot' AND ts >= ${since(14)} GROUP BY day, label`),
     all(env, `SELECT kind, label, COUNT(*) AS n, COUNT(DISTINCT path) AS pages, MAX(ts) AS last FROM hits WHERE kind IN ('referral', 'campaign') AND ts >= ${since(30)} GROUP BY kind, label ORDER BY n DESC`),
@@ -137,14 +145,23 @@ export async function dashboard(env, config, email, notice = "") {
     all(env, `SELECT ts, errors, warnings, notes, pages FROM audits ORDER BY ts DESC LIMIT 12`),
     all(env, `SELECT ts, version, source, changed, removed, indexnow, audit_errors FROM deploys ORDER BY ts DESC LIMIT 10`),
     all(env, `SELECT kind, COUNT(*) AS n FROM hits WHERE ts >= ${since(7)} GROUP BY kind`),
+    all(env, `SELECT MIN(ts) AS start FROM hits`),
   ]);
 
   // Alerts: failing checks, engines not seen for 7 days, audit errors, stalled Cron.
   const alerts = [];
+  const notes = [];
+  const start = tracking[0] && tracking[0].start;
+  const trackedDays = start ? (Date.now() - Date.parse(start)) / 86400_000 : 0;
   for (const row of checks.filter((r) => !r.ok)) alerts.push(`巡检失败：${row.target} 返回 ${row.status || "无响应"}`);
   const seen = Object.fromEntries(engines.map((r) => [r.label, r]));
   for (const engine of ENGINES) {
-    if (!seen[engine]) alerts.push(`${engine} 从未抓取本站，请到对应站长平台提交站点地图`);
+    if (!seen[engine]) {
+      const [level, help] = ENGINE_HELP[engine];
+      // A new site needs time: during the first 7 days of tracking a missing engine is only a note.
+      const target = level === "note" || trackedDays < 7 ? notes : alerts;
+      target.push(`${engine} 自 ${day(start) || "开始统计"} 起尚未抓取。${help}`);
+    }
     else if (!seen[engine].d7) alerts.push(`${engine} 已 7 天未抓取（最近 ${day(seen[engine].last)}）`);
   }
   if (audits[0] && audits[0].errors > 0) alerts.push(`最近一次 SEO 审计有 ${audits[0].errors} 个错误`);
@@ -173,7 +190,7 @@ header a{color:#fff}main{max-width:1180px;margin:0 auto;padding:16px}h1{font-siz
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.card{background:#fff;border:1px solid var(--line);padding:12px}
 .card b{display:block;font-size:24px;color:var(--key)}.card span{color:var(--muted);font-size:12px}
 .alerts{list-style:none;padding:0;margin:0;display:grid;gap:6px}.alerts li{background:#fff;border:1px solid var(--line);border-left:4px solid var(--bad);padding:8px 12px}
-.ok-box{background:#fff;border:1px solid var(--line);border-left:4px solid var(--ok);padding:8px 12px}
+.notes li{border-left-color:#d9b96e}.ok-box{background:#fff;border:1px solid var(--line);border-left:4px solid var(--ok);padding:8px 12px}
 .scroll{overflow-x:auto;background:#fff;border:1px solid var(--line)}table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}th{background:#fafaf7;color:var(--muted);font-weight:600}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}.muted{color:var(--muted)}
@@ -186,6 +203,7 @@ th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;white
 ${notice ? `<p class="notice">${esc(notice)}</p>` : ""}
 <div class="cards">${cards.map(([label, value]) => `<div class="card"><b>${esc(value)}</b><span>${esc(label)}</span></div>`).join("")}</div>
 <h2>告警</h2>${alerts.length ? `<ul class="alerts">${alerts.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>` : `<p class="ok-box">一切正常</p>`}
+${notes.length ? `<h2>待办提示</h2><ul class="alerts notes">${notes.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>` : ""}
 <h2>搜索引擎与 AI 爬虫</h2>${table(engines, [["label", "爬虫"], [(r) => day(r.last), "最近抓取"], ["d7", "7 天"], ["d30", "30 天"], [(r) => r.errors ? `<span class="bad">${esc(r.errors)}</span>` : "0", "错误响应"]], "尚无爬虫记录")}
 <h2>近 14 天每日抓取</h2>${dailyTable}
 <div class="grid2"><section><h2>AI 引荐与站外渠道（30 天）</h2>${table(referrals, [[(r) => r.kind === "referral" ? "AI 引荐" : "站外渠道", "类型"], ["label", "来源"], ["n", "访问"], ["pages", "落地页数"], [(r) => day(r.last), "最近"]])}</section>
