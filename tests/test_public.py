@@ -219,6 +219,8 @@ class PublicTests(unittest.TestCase):
         home = self.call("GET", "/en/home")[2]
         self.assertNotIn("category-tile", home)
         self.assertNotIn('class="small-link" href="/en/catalog"', home)
+        self.assertNotIn('href="/en/catalog">Browse', home)
+        self.assertNotIn('class="button" href="/en/catalog"', home)
         self.assertIn('<div class="section-head" id="products">', home)
         self.assertNotIn('#cat-vegetables', self.call("GET", "/zh/detail/sample-item")[2])
         self.assertIn('<figure class="carousel carousel-3"><div class="slides">', catalog)

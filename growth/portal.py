@@ -294,7 +294,9 @@ def render(site_id, data, locale, route, args, *, public=None):
         image = picture(photos[0]) if photos else ""
         layout = "hero" if photos else "hero hero-text"
         intro = search_entry.get("intro", t["intro"])
-        hero_html = f'<section class="{layout}"><div><h1>{h(brand)}</h1><p>{h(intro)}</p><div class="buttons">{link(url("catalog"),t["browse"],"button")}{request_link(cls="button secondary")}</div></div>{image}</section>'
+        # With a flat catalog every product is already on the home page, so no separate browse entry.
+        browse = "" if public is not None and categories and not show_categories else link(url("catalog"),t["browse"],"button")
+        hero_html = f'<section class="{layout}"><div><h1>{h(brand)}</h1><p>{h(intro)}</p><div class="buttons">{browse}{request_link(cls="button secondary")}</div></div>{image}</section>'
         if public is None or not categories:
             return hero_html
         groups = grouped(public_catalog)
