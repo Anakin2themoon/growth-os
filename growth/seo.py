@@ -224,6 +224,12 @@ def llms_txt(release, origin):
                   for n, s in enumerate(process["steps"], 1)]
         for flow in process.get("flows", []):
             lines += ["", f"{flow['label'][lang]}: " + " → ".join(node[lang] for node in flow["nodes"])]
+        duties = process.get("responsibilities")
+        if duties:
+            columns = [c[lang] for c in duties["columns"]]
+            lines += ["", f"### {duties['heading'][lang]}", f"Table: {origin}/{lang}/about#responsibilities", ""]
+            lines += [f"- {r['cells'][0][lang]}: " + "; ".join(f"{columns[i]}: {c[lang]}" for i, c in enumerate(r["cells"][1:], 1))
+                      for r in duties["rows"]]
         lines.append("")
     for locale in release.locales:
         paths = [p for p in release.page_paths(locale) if eligible(data, locale, p)]

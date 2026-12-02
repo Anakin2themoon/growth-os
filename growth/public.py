@@ -107,7 +107,18 @@ def procurement_process(entry, locales):
             or len({f["id"] for f in flows}) != len(flows):
         raise ValueError("Invalid procurement process flow")
     pick = lambda labels: {locale: labels[locale] for locale in locales}
-    return dict(heading=pick(entry["heading"]), steps=[
+    duties = entry.get("responsibilities")
+    if duties is not None:
+        columns, rows = (duties.get("columns"), duties.get("rows")) if isinstance(duties, dict) else (None, None)
+        if not text(duties.get("heading") if isinstance(duties, dict) else None, 100)                 or not isinstance(columns, list) or not 2 < len(columns) <= 5 or not all(text(c, 40) for c in columns)                 or not isinstance(rows, list) or not 1 < len(rows) <= 20 or not all(
+                    isinstance(r, dict) and isinstance(r.get("id"), str) and re.fullmatch(r"[a-z][a-z0-9-]{0,39}", r["id"])
+                    and isinstance(r.get("cells"), list) and len(r["cells"]) == len(columns)
+                    and all(text(c, 240) for c in r["cells"]) for r in rows)                 or len({r["id"] for r in rows}) != len(rows)                 or (duties.get("guide") is not None and not (isinstance(duties["guide"], str) and GUIDE.fullmatch(duties["guide"]))):
+            raise ValueError("Invalid responsibility matrix")
+        duties = dict(heading=pick(duties["heading"]), columns=[pick(c) for c in columns],
+                      rows=[dict(id=r["id"], cells=[pick(c) for c in r["cells"]]) for r in rows],
+                      **({"guide": duties["guide"]} if duties.get("guide") else {}))
+    return dict(heading=pick(entry["heading"]), responsibilities=duties, steps=[
         dict(id=s["id"], name=pick(s["name"]), task=pick(s["task"]), output=pick(s["output"]),
              **({"related": s["related"]} if s.get("related") else {})) for s in steps],
         flows=[dict(id=f["id"], label=pick(f["label"]), nodes=[pick(n) for n in f["nodes"]]) for f in flows])

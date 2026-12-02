@@ -453,11 +453,27 @@ def render(site_id, data, locale, route, args, *, public=None):
         flows = f'<div class="process-flows">{flows}</div>' if flows else ""
         return f'<section class="process" id="process">{heading}{flows}<ol class="process-steps">{rows}</ol></section>'
 
+    def responsibilities():
+        """Seller / buyer / authority split as a real table (answer engines lift table rows verbatim)."""
+        duties = (data.get("process") or {}).get("responsibilities")
+        if public is None or not duties or (page != "about" and route != duties.get("guide")):
+            return ""
+        head = "".join(f'<th scope="col">{h(c[locale])}</th>' for c in duties["columns"])
+        rows = "".join(
+            f'<tr id="duty-{h(r["id"])}"><th scope="row">{h(r["cells"][0][locale])}</th>'
+            + "".join(f'<td>{h(c[locale])}</td>' for c in r["cells"][1:]) + '</tr>'
+            for r in duties["rows"])
+        return (f'<section class="responsibilities" id="responsibilities"><div class="section-title">'
+                f'<h2>{h(duties["heading"][locale])}</h2></div><div class="table-scroll"><table>'
+                f'<thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table></div></section>')
+
     body += "".join((home_extras() + process(False) if name == "market_grid" and page == "home" else "")
                     + components[name]()
                     for name in blueprint["components"] if name != "rfq" or (page != "detail" and not contact_only))
     if page == "about":
         body += process(True)
+    if page in {"about", "guide"}:
+        body += responsibilities()
     if page == "guide":
         body += process_backlink()
     body += documents()
@@ -538,6 +554,10 @@ def render(site_id, data, locale, route, args, *, public=None):
             ]}
             payload = json.dumps(crumbs,ensure_ascii=False).replace("<","\\u003c")
             alternates += f'<script type="application/ld+json">{payload}</script>'
+            alternates += seo.json_ld({
+                "@context":"https://schema.org","@type":"WebPage","@id":canonical+"#webpage","url":canonical,
+                "name":title,"description":search_entry.get("description",t["intro"]),"inLanguage":locale,
+                "isPartOf":{"@id":public["origin"]+"/#website"},"publisher":{"@id":public["origin"]+"/#organization"}})
     description = search_entry.get("description",t["intro"])
     page_title = f'{search_entry.get("title", title)} | {brand}' if search_entry else f"{brand} · {title}"
     verification = "".join(f'<meta name="{h(name)}" content="{h(value)}">'

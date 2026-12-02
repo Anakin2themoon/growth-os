@@ -235,6 +235,34 @@ class PublicTests(unittest.TestCase):
         self.assertEqual(procurement_process({"heading": both("P", "流程"), "steps": [
             dict(step("a"), related="guide/cold-chain"), step("b")]}, loc)["steps"][0]["related"], "guide/cold-chain")
 
+    def test_responsibility_matrix_renders_as_table(self):
+        loc = ("en", "zh")
+        both = lambda en, zh: {"en": en, "zh": zh}
+        step = lambda i: {"id": i, "name": both("S" + i, "步"), "task": both("t", "任务"), "output": both("o", "产出")}
+        cols = [both("Item", "事项"), both("Seller", "卖方"), both("Buyer", "买方")]
+        row = lambda i: {"id": i, "cells": [both("Export clearance " + i, "出口清关"), both("Handles", "负责"),
+                                            both("Not involved", "不负责")]}
+        base = {"heading": both("P", "流程"), "steps": [step("a"), step("b")]}
+        with self.assertRaises(ValueError):  # cell count must match the columns
+            procurement_process(base | {"responsibilities": {"heading": both("Who", "责任"), "columns": cols,
+                                "rows": [row("a"), {"id": "b", "cells": cols[:2]}]}}, loc)
+        with self.assertRaises(ValueError):
+            procurement_process(base | {"responsibilities": {"heading": both("Who", "责任"), "columns": cols,
+                                "rows": [row("a"), row("b")], "guide": "about"}}, loc)
+        self.release.data["process"] = procurement_process(base | {"responsibilities": {
+            "heading": both("Who does what", "责任边界"), "columns": cols, "rows": [row("a"), row("b")],
+            "guide": "guide/export-process"}}, loc)
+        self.release.pages = self.release.pages | {"about"}
+        about = self.call("GET", "/zh/about")[2]
+        self.assertIn('<section class="responsibilities" id="responsibilities">', about)
+        self.assertIn('<thead><tr><th scope="col">事项</th><th scope="col">卖方</th><th scope="col">买方</th></tr></thead>', about)
+        self.assertIn('<tr id="duty-a"><th scope="row">出口清关</th><td>负责</td><td>不负责</td></tr>', about)
+        self.assertNotIn("responsibilities", self.call("GET", "/en/contact")[2])
+        from growth import seo
+        self.release.page_paths = lambda locale: []
+        text = seo.llms_txt(self.release, "https://example.invalid")
+        self.assertIn("- Export clearance a: Seller: Handles; Buyer: Not involved", text)
+
     def test_contact_links_ping_only_when_click_tracking(self):
         from growth import portal
         data = self.release.data

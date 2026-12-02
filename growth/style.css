@@ -464,3 +464,10 @@ summary { cursor: pointer; }
 .detail dt { color: var(--muted); font-size: .88rem; }
 .detail dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
 .step-guide { margin: 6px 0 0; }
+
+.responsibilities { margin: 28px 0; }
+.table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.responsibilities table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: .9rem; }
+.responsibilities th, .responsibilities td { border: 1px solid #dfe3ea; padding: 8px 10px; text-align: start; vertical-align: top; }
+.responsibilities thead th { background: #f3f6fa; }
+.responsibilities tbody th { font-weight: 600; width: 18%; }
