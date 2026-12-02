@@ -67,13 +67,13 @@ class SeoToolTests(unittest.TestCase):
         fake = {"openai": (lambda q, m, l: ("answer", ["https://a.example/kk/x", "ftp://bad"]), ("OPENAI_API_KEY",)),
                 "gemini": (lambda q, m, l: (_ for _ in ()).throw(TimeoutError("slow")), ("GEMINI_API_KEY",))}
         with patch.dict(sampler.PROVIDERS, fake), patch.dict(os.environ, {"OPENAI_API_KEY": "k", "GEMINI_API_KEY": "k"}):
-            records, skipped = sampler.run(queue, plan, None, 4, 0)
+            records, skipped, _ = sampler.run(queue, plan, None, 4, 0)
         self.assertEqual(skipped, set())
         self.assertEqual([r["status"] for r in records], ["answer", "failed"])
         self.assertEqual(records[0]["cited_urls"], ["https://a.example/kk/x"])
         self.assertEqual(records[0]["market"], "KZ")
         with patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(sampler.run(queue, plan, ["openai"], 4, 0), ([], {"openai"}))
+            self.assertEqual(sampler.run(queue, plan, ["openai"], 4, 0), ([], {"openai"}, {}))
         with tempfile.TemporaryDirectory() as temp:
             sheet = Path(temp) / "sheet.csv"
             sampler.manual_sheet(queue, plan, None, 4, sheet)

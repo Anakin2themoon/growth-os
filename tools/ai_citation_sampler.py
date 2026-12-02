@@ -82,7 +82,7 @@ def prompt(question, market, language):
 
 
 def ask_gemini(question, market, language):
-    model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+    model = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
     data = post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                 {"contents": [{"parts": [{"text": prompt(question, market, language)}]}],
                  "tools": [{"google_search": {}}]},
@@ -145,20 +145,36 @@ def observation(engine, market, item, status, urls, note=""):
     return record
 
 
+def account_blocked(error):
+    """Billing, quota or permission errors: the account cannot answer now, so stop asking this engine."""
+    return isinstance(error, urllib.error.HTTPError) and error.code in (401, 402, 403, 429)
+
+
 def run(queue, plan, engines, per_locale, pause):
-    records, skipped = [], set()
+    """Returns (records, skipped, blocked): engines without keys, and engines stopped by an account error."""
+    records, skipped, blocked = [], set(), {}
     for engine, market, item in jobs(queue, plan, engines, per_locale):
         ask, keys = PROVIDERS[engine]
         if not all(os.environ.get(k) for k in keys):
             skipped.add(engine)
             continue
+        if engine in blocked:
+            continue
         try:
             text, urls = ask(item["question"], market, item["locale"])
             records.append(observation(engine, market, item, "answer" if text.strip() else "no_answer", urls))
-        except Exception as error:  # timeouts, quota, permission: recorded as failed samples
+        except Exception as error:
+            if account_blocked(error):
+                try:
+                    detail = json.loads(error.read()).get("error", {}).get("message", "")
+                except Exception:
+                    detail = ""
+                blocked[engine] = f"HTTP {error.code} {detail}".strip()[:200]
+                continue
+            # timeouts and answer-level problems stay in the data as failed samples
             records.append(observation(engine, market, item, "failed", [], f"{type(error).__name__}: {error}"))
         time.sleep(pause)
-    return records, skipped
+    return records, skipped, blocked
 
 
 def manual_sheet(queue, plan, engines, per_locale, path):
@@ -198,6 +214,8 @@ def main():
     parser.add_argument("--out", type=Path, help="Append API observations to this JSON array file")
     parser.add_argument("--manual", type=Path, help="Write a manual sampling CSV instead of calling APIs")
     parser.add_argument("--import-sheet", type=Path, help="Convert a filled manual CSV and append to --out")
+    parser.add_argument("--manual-fallback", type=Path,
+                        help="After an API run, write a manual sheet for engines that had no key or were blocked")
     args = parser.parse_args()
     existing = json.loads(args.out.read_text(encoding="utf-8")) if args.out and args.out.exists() else []
     if args.import_sheet:
@@ -211,9 +229,15 @@ def main():
             manual_sheet(queue, plan, args.engine, args.per_locale, args.manual)
             print(f"Manual sampling sheet written to {args.manual}")
             return
-        new, skipped = run(queue, plan, args.engine, args.per_locale, args.pause)
+        new, skipped, blocked = run(queue, plan, args.engine, args.per_locale, args.pause)
         for engine in sorted(skipped):
-            print(f"{engine}: no API key; skipped (use --manual for a sampling sheet)", file=sys.stderr)
+            print(f"{engine}: no API key; skipped", file=sys.stderr)
+        for engine, reason in sorted(blocked.items()):
+            print(f"{engine}: stopped after an account error ({reason})", file=sys.stderr)
+        fallback = sorted(skipped | set(blocked))
+        if args.manual_fallback and fallback:
+            manual_sheet(queue, plan, fallback, args.per_locale, args.manual_fallback)
+            print(f"Manual sampling sheet for {', '.join(fallback)} written to {args.manual_fallback}")
     if not args.out:
         sys.stdout.buffer.write(json.dumps(new, ensure_ascii=False, indent=2).encode("utf-8"))
         return
