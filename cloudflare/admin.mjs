@@ -1,0 +1,194 @@
+// Operations console for the edge portal: health checks (Cron), crawler / AI referral / contact-click
+// statistics, audit and deploy history, all read from the D1 binding TRAFFIC.
+// /admin is served only behind Cloudflare Access: the Worker verifies the Access JWT itself and fails
+// closed when ACCESS_TEAM_DOMAIN / ACCESS_AUD are not configured.
+
+const ENGINES = ["Googlebot", "bingbot", "YandexBot", "Applebot"];
+const adminPolicy = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
+const esc = (value) => String(value ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+function page(status, body) {
+  return new Response(body, {
+    status,
+    headers: {
+      "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow",
+      "Content-Security-Policy": adminPolicy, "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
+    },
+  });
+}
+
+// ---- Cloudflare Access JWT -------------------------------------------------------------------
+let accessKeys = null;
+let accessKeysAt = 0;
+const b64 = (part) => Uint8Array.from(atob(part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "=")), (c) => c.charCodeAt(0));
+
+export async function accessIdentity(request, env, now = Date.now()) {
+  const team = env.ACCESS_TEAM_DOMAIN || "";
+  const audience = env.ACCESS_AUD || "";
+  if (!/^[a-z0-9-]+\.cloudflareaccess\.com$/.test(team) || !audience) return null;
+  const token = request.headers.get("Cf-Access-Jwt-Assertion") || "";
+  const [head, body, signature] = token.split(".");
+  if (!head || !body || !signature) return null;
+  try {
+    const header = JSON.parse(new TextDecoder().decode(b64(head)));
+    const claims = JSON.parse(new TextDecoder().decode(b64(body)));
+    if (header.alg !== "RS256") return null;
+    if (!accessKeys || now - accessKeysAt > 3600_000 || !accessKeys.some((k) => k.kid === header.kid)) {
+      const response = await fetch(`https://${team}/cdn-cgi/access/certs`);
+      accessKeys = (await response.json()).keys || [];
+      accessKeysAt = now;
+    }
+    const jwk = accessKeys.find((k) => k.kid === header.kid);
+    if (!jwk) return null;
+    const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+    const valid = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, b64(signature), new TextEncoder().encode(head + "." + body));
+    const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+    if (!valid || !audiences.includes(audience) || claims.iss !== `https://${team}` || !(claims.exp * 1000 > now)) return null;
+    return claims.email || claims.sub || "access";
+  } catch {
+    return null;
+  }
+}
+
+// ---- Health checks --------------------------------------------------------------------------
+export async function runChecks(env, config) {
+  if (!env.TRAFFIC) return 0;
+  const ts = new Date().toISOString();
+  const targets = [
+    ...(config.health || []).map((path) => [config.origin + path, 200]),
+    ...(config.aliases || []).map((host) => [`https://${host}/`, 301]),
+  ];
+  const rows = await Promise.all(targets.map(async ([url, expected]) => {
+    const start = Date.now();
+    let status = 0;
+    try {
+      const response = await fetch(url, { redirect: "manual", headers: { "User-Agent": "GrowthOS-Audit health-check" } });
+      status = response.status;
+    } catch {}
+    return [url, status, Date.now() - start, status === expected ? 1 : 0];
+  }));
+  await env.TRAFFIC.batch([
+    ...rows.map((row) => env.TRAFFIC.prepare("INSERT INTO checks (ts, target, status, ms, ok) VALUES (?, ?, ?, ?, ?)").bind(ts, ...row)),
+    env.TRAFFIC.prepare("DELETE FROM checks WHERE ts < datetime('now', '-90 days')"),
+    env.TRAFFIC.prepare("DELETE FROM hits WHERE ts < datetime('now', '-400 days')"),
+  ]);
+  return rows.length;
+}
+
+// ---- Dashboard ------------------------------------------------------------------------------
+const since = (days) => `datetime('now', '-${days} days')`;
+
+async function all(env, sql) {
+  try {
+    return (await env.TRAFFIC.prepare(sql).all()).results || [];
+  } catch {
+    return [];
+  }
+}
+
+function table(rows, columns, empty = "暂无数据") {
+  if (!rows.length) return `<p class="muted">${esc(empty)}</p>`;
+  const head = columns.map(([, label]) => `<th>${esc(label)}</th>`).join("");
+  const body = rows.map((row) => "<tr>" + columns.map(([key]) => {
+    const value = typeof key === "function" ? key(row) : esc(row[key]);
+    return `<td>${value}</td>`;
+  }).join("") + "</tr>").join("");
+  return `<div class="scroll"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
+const bar = (value, max) => `<span class="bar"><i style="width:${max ? Math.round((value / max) * 100) : 0}%"></i></span>${esc(value)}`;
+const day = (ts) => esc(String(ts || "").replace("T", " ").slice(0, 16));
+
+export async function dashboard(env, config, email, notice = "") {
+  if (!env.TRAFFIC) return page(503, "<p>D1 binding TRAFFIC is not configured.</p>");
+  const [engines, daily, referrals, clickChannels, clickPages, clickLocales, checks, lastCheck, audits, deploys, totals] = await Promise.all([
+    all(env, `SELECT label, MAX(ts) AS last, SUM(ts >= ${since(7)}) AS d7, SUM(ts >= ${since(30)}) AS d30, SUM(status >= 400) AS errors FROM hits WHERE kind = 'bot' GROUP BY label ORDER BY d30 DESC`),
+    all(env, `SELECT substr(ts, 1, 10) AS day, label, COUNT(*) AS n FROM hits WHERE kind = 'bot' AND ts >= ${since(14)} GROUP BY day, label`),
+    all(env, `SELECT kind, label, COUNT(*) AS n, COUNT(DISTINCT path) AS pages, MAX(ts) AS last FROM hits WHERE kind IN ('referral', 'campaign') AND ts >= ${since(30)} GROUP BY kind, label ORDER BY n DESC`),
+    all(env, `SELECT label, COUNT(*) AS n FROM hits WHERE kind = 'click' AND ts >= ${since(30)} GROUP BY label ORDER BY n DESC`),
+    all(env, `SELECT path, label, COUNT(*) AS n FROM hits WHERE kind = 'click' AND ts >= ${since(30)} GROUP BY path, label ORDER BY n DESC LIMIT 15`),
+    all(env, `SELECT substr(path, 2, instr(substr(path, 2), '/') - 1) AS locale, COUNT(*) AS n FROM hits WHERE kind = 'click' AND ts >= ${since(30)} GROUP BY locale ORDER BY n DESC`),
+    all(env, `SELECT target, status, ms, ok, ts FROM checks WHERE ts = (SELECT MAX(ts) FROM checks) ORDER BY ok, target`),
+    all(env, `SELECT MAX(ts) AS ts, SUM(ok = 0 AND ts >= ${since(7)}) AS failures FROM checks`),
+    all(env, `SELECT ts, errors, warnings, notes, pages FROM audits ORDER BY ts DESC LIMIT 12`),
+    all(env, `SELECT ts, version, source, changed, removed, indexnow, audit_errors FROM deploys ORDER BY ts DESC LIMIT 10`),
+    all(env, `SELECT kind, COUNT(*) AS n FROM hits WHERE ts >= ${since(7)} GROUP BY kind`),
+  ]);
+
+  // Alerts: failing checks, engines not seen for 7 days, audit errors, stalled Cron.
+  const alerts = [];
+  for (const row of checks.filter((r) => !r.ok)) alerts.push(`巡检失败：${row.target} 返回 ${row.status || "无响应"}`);
+  const seen = Object.fromEntries(engines.map((r) => [r.label, r]));
+  for (const engine of ENGINES) {
+    if (!seen[engine]) alerts.push(`${engine} 从未抓取本站，请到对应站长平台提交站点地图`);
+    else if (!seen[engine].d7) alerts.push(`${engine} 已 7 天未抓取（最近 ${day(seen[engine].last)}）`);
+  }
+  if (audits[0] && audits[0].errors > 0) alerts.push(`最近一次 SEO 审计有 ${audits[0].errors} 个错误`);
+  const lastRun = lastCheck[0] && lastCheck[0].ts;
+  if (!lastRun || Date.now() - Date.parse(lastRun) > 36 * 3600_000) alerts.push("超过 36 小时没有健康巡检记录（Cron 未运行？）");
+
+  const count = Object.fromEntries(totals.map((r) => [r.kind, r.n]));
+  const cards = [["爬虫抓取（7 天）", count.bot || 0], ["AI 引荐（7 天）", count.referral || 0],
+    ["站外渠道（7 天）", count.campaign || 0], ["联系点击（7 天）", count.click || 0],
+    ["巡检失败（7 天）", (lastCheck[0] && lastCheck[0].failures) || 0], ["最近审计错误", audits[0] ? audits[0].errors : "—"]];
+
+  const days = [...new Set(daily.map((r) => r.day))].sort().reverse();
+  const labels = [...new Set([...ENGINES, ...daily.map((r) => r.label)])];
+  const grid = Object.fromEntries(daily.map((r) => [r.day + "|" + r.label, r.n]));
+  const dailyTable = days.length ? `<div class="scroll"><table><thead><tr><th>日期</th>${labels.map((l) => `<th>${esc(l)}</th>`).join("")}</tr></thead><tbody>`
+    + days.map((d) => `<tr><td>${esc(d)}</td>${labels.map((l) => `<td>${esc(grid[d + "|" + l] || "")}</td>`).join("")}</tr>`).join("")
+    + "</tbody></table></div>" : `<p class="muted">暂无数据</p>`;
+  const maxClick = Math.max(0, ...clickPages.map((r) => r.n));
+
+  const html = `<!doctype html><html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow"><title>运营后台 · ${esc(new URL(config.origin).host)}</title><style>
+:root{--ink:#18231f;--muted:#66736d;--line:#dde3df;--key:#153d30;--bad:#a8321f;--ok:#2d7a4b;--paper:#f6f5f0}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--paper)}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:12px 16px;background:var(--key);color:#fff}
+header a{color:#fff}main{max-width:1180px;margin:0 auto;padding:16px}h1{font-size:18px;margin:0}h2{font-size:16px;margin:24px 0 8px;color:var(--key)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.card{background:#fff;border:1px solid var(--line);padding:12px}
+.card b{display:block;font-size:24px;color:var(--key)}.card span{color:var(--muted);font-size:12px}
+.alerts{list-style:none;padding:0;margin:0;display:grid;gap:6px}.alerts li{background:#fff;border:1px solid var(--line);border-left:4px solid var(--bad);padding:8px 12px}
+.ok-box{background:#fff;border:1px solid var(--line);border-left:4px solid var(--ok);padding:8px 12px}
+.scroll{overflow-x:auto;background:#fff;border:1px solid var(--line)}table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}th{background:#fafaf7;color:var(--muted);font-weight:600}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}.muted{color:var(--muted)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--ok)}.bar{display:inline-block;width:80px;height:8px;background:#eef1ef;margin-right:6px;vertical-align:middle}
+.bar i{display:block;height:100%;background:var(--key)}form{display:inline}button{font:inherit;padding:6px 12px;border:1px solid #fff;background:transparent;color:#fff;cursor:pointer}
+.notice{background:#fff;border:1px solid var(--line);padding:8px 12px;margin-bottom:12px}
+</style></head><body><header><h1>运营后台 · ${esc(new URL(config.origin).host)}</h1>
+<div>${esc(email)} · <a href="${esc(config.origin)}/${esc(config.default)}/home">打开网站</a>
+<form method="post" action="/admin/check"><button>立即巡检</button></form></div></header><main>
+${notice ? `<p class="notice">${esc(notice)}</p>` : ""}
+<div class="cards">${cards.map(([label, value]) => `<div class="card"><b>${esc(value)}</b><span>${esc(label)}</span></div>`).join("")}</div>
+<h2>告警</h2>${alerts.length ? `<ul class="alerts">${alerts.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>` : `<p class="ok-box">一切正常</p>`}
+<h2>搜索引擎与 AI 爬虫</h2>${table(engines, [["label", "爬虫"], [(r) => day(r.last), "最近抓取"], ["d7", "7 天"], ["d30", "30 天"], [(r) => r.errors ? `<span class="bad">${esc(r.errors)}</span>` : "0", "错误响应"]], "尚无爬虫记录")}
+<h2>近 14 天每日抓取</h2>${dailyTable}
+<div class="grid2"><section><h2>AI 引荐与站外渠道（30 天）</h2>${table(referrals, [[(r) => r.kind === "referral" ? "AI 引荐" : "站外渠道", "类型"], ["label", "来源"], ["n", "访问"], ["pages", "落地页数"], [(r) => day(r.last), "最近"]])}</section>
+<section><h2>联系点击（30 天）</h2>${table(clickChannels, [["label", "渠道"], ["n", "点击"]])}${table(clickLocales, [["locale", "语言"], ["n", "点击"]], "")}</section></div>
+<h2>点击最多的页面（30 天）</h2>${table(clickPages, [["path", "页面"], ["label", "渠道"], [(r) => bar(r.n, maxClick), "点击"]])}
+<h2>健康巡检（最近一次 ${day(lastRun) || "—"}）</h2>${table(checks, [["target", "地址"], [(r) => r.ok ? `<span class="good">${esc(r.status)}</span>` : `<span class="bad">${esc(r.status || "无响应")}</span>`, "状态"], ["ms", "耗时 ms"]], "尚未巡检")}
+<div class="grid2"><section><h2>SEO 审计</h2>${table(audits, [[(r) => day(r.ts), "时间"], ["pages", "页数"], [(r) => r.errors ? `<span class="bad">${esc(r.errors)}</span>` : "0", "错误"], ["warnings", "警告"], ["notes", "提示"]])}</section>
+<section><h2>发布记录</h2>${table(deploys, [[(r) => day(r.ts), "时间"], ["source", "源码"], ["changed", "变更页"], ["removed", "删除页"], ["indexnow", "IndexNow"], ["audit_errors", "审计错误"]])}</section></div>
+<p class="muted">数据只含爬虫/来源标签、页面路径、状态码和国家，不含 IP 或个人信息。联系点击依赖浏览器 ping（Firefox 默认不发送）。</p>
+</main></body></html>`;
+  return page(200, html);
+}
+
+export async function admin(request, env, config) {
+  const url = new URL(request.url);
+  const email = await accessIdentity(request, env);
+  if (email === null) {
+    return page(403, "<!doctype html><meta charset=utf-8><title>403</title><p>需要通过 Cloudflare Access 登录。</p>");
+  }
+  if (url.pathname === "/admin/check") {
+    if (request.method !== "POST" || request.headers.get("Origin") !== config.origin) {
+      return new Response("Method not allowed", { status: 405 });
+    }
+    const count = await runChecks(env, config);
+    return dashboard(env, config, email, `已完成 ${count} 项巡检`);
+  }
+  if (url.pathname !== "/admin" && url.pathname !== "/admin/") return new Response("Not found", { status: 404 });
+  if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
+  return dashboard(env, config, email);
+}

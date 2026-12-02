@@ -230,6 +230,21 @@ class PublicTests(unittest.TestCase):
             procurement_process({"heading": both("P", "流程"), "steps": [step("a"), step("b")],
                                  "flows": [{"id": "g", "label": both("G", "货"), "nodes": [both("x", "x")]}]}, loc)
         self.assertIn("<dt>核心任务</dt><dd>收集需求</dd><dt>主要产出</dt><dd>询价记录</dd>", about)
+        with self.assertRaises(ValueError):
+            procurement_process({"heading": both("P", "流程"), "steps": [dict(step("a"), related="about"), step("b")]}, loc)
+        self.assertEqual(procurement_process({"heading": both("P", "流程"), "steps": [
+            dict(step("a"), related="guide/cold-chain"), step("b")]}, loc)["steps"][0]["related"], "guide/cold-chain")
+
+    def test_contact_links_ping_only_when_click_tracking(self):
+        from growth import portal
+        data = self.release.data
+        data["site"]["contact"] = {"whatsapp": {"enabled": True, "url": "https://wa.me/10000000000"}}
+        context = dict(origin="https://example.invalid", indexable=True, login_ready=False)
+        plain = portal.render("generic-demo", data, "en", "contact", {}, public=context)
+        self.assertIn('class="chip" href="https://wa.me/10000000000">WhatsApp</a>', plain)
+        self.assertNotIn("ping=", plain)
+        tracked = portal.render("generic-demo", data, "en", "contact", {}, public=dict(context, click_tracking=True))
+        self.assertIn('href="https://wa.me/10000000000" ping="/go/whatsapp?from=%2Fen%2Fcontact">WhatsApp</a>', tracked)
 
     def test_published_answer_requires_approved_routes_and_safe_sources(self):
         answer = {

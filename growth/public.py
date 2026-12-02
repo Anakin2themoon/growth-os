@@ -96,6 +96,7 @@ def procurement_process(entry, locales):
     ids = [step.get("id") if isinstance(step, dict) else None for step in steps]
     if len(set(ids)) != len(ids) or not all(isinstance(i, str) and re.fullmatch(r"[a-z][a-z0-9-]{0,39}", i) for i in ids) \
             or not all(text(step.get("name"), 80) and text(step.get("task"), 240) and text(step.get("output"), 240)
+                       and (step.get("related") is None or (isinstance(step["related"], str) and GUIDE.fullmatch(step["related"])))
                        for step in steps):
         raise ValueError("Invalid procurement process step")
     flows = entry.get("flows", [])
@@ -107,7 +108,8 @@ def procurement_process(entry, locales):
         raise ValueError("Invalid procurement process flow")
     pick = lambda labels: {locale: labels[locale] for locale in locales}
     return dict(heading=pick(entry["heading"]), steps=[
-        dict(id=s["id"], name=pick(s["name"]), task=pick(s["task"]), output=pick(s["output"])) for s in steps],
+        dict(id=s["id"], name=pick(s["name"]), task=pick(s["task"]), output=pick(s["output"]),
+             **({"related": s["related"]} if s.get("related") else {})) for s in steps],
         flows=[dict(id=f["id"], label=pick(f["label"]), nodes=[pick(n) for n in f["nodes"]]) for f in flows])
 
 

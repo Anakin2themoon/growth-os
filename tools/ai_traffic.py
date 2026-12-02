@@ -16,7 +16,20 @@ import sys
 
 SCHEMA = ("CREATE TABLE IF NOT EXISTS hits (ts TEXT NOT NULL, kind TEXT NOT NULL, label TEXT NOT NULL, "
           "path TEXT NOT NULL, status INTEGER NOT NULL, country TEXT NOT NULL DEFAULT '');"
-          "CREATE INDEX IF NOT EXISTS hits_ts ON hits (ts);")
+          "CREATE INDEX IF NOT EXISTS hits_ts ON hits (ts);"
+          # Operations console (cloudflare/admin.mjs): daily health checks, audit and deploy history.
+          "CREATE TABLE IF NOT EXISTS checks (ts TEXT NOT NULL, target TEXT NOT NULL, status INTEGER NOT NULL, "
+          "ms INTEGER NOT NULL, ok INTEGER NOT NULL);"
+          "CREATE INDEX IF NOT EXISTS checks_ts ON checks (ts);"
+          "CREATE TABLE IF NOT EXISTS audits (ts TEXT NOT NULL, errors INTEGER NOT NULL, warnings INTEGER NOT NULL, "
+          "notes INTEGER NOT NULL, pages INTEGER NOT NULL);"
+          "CREATE TABLE IF NOT EXISTS deploys (ts TEXT NOT NULL, version TEXT NOT NULL, source TEXT NOT NULL, "
+          "changed INTEGER NOT NULL, removed INTEGER NOT NULL, indexnow TEXT NOT NULL, audit_errors INTEGER);")
+
+
+def quote(value):
+    """SQL string literal for values we generate ourselves (versions, SHAs, status text)."""
+    return "'" + str(value).replace("'", "''") + "'"
 WRANGLER = "wrangler@4.169.1"
 
 
@@ -41,9 +54,9 @@ def report(db, days):
     by_locale = d1(db, f"SELECT label, substr(path, 2, instr(substr(path, 2), '/') - 1) AS locale, COUNT(*) AS hits "
                        f"FROM hits WHERE ts >= {since} AND path LIKE '/%/%' "
                        f"GROUP BY label, locale ORDER BY hits DESC LIMIT 60")
-    by_country = d1(db, f"SELECT label, country, COUNT(*) AS hits FROM hits WHERE ts >= {since} AND kind != 'bot' "
+    by_country = d1(db, f"SELECT label, country, COUNT(*) AS hits FROM hits WHERE ts >= {since} AND kind IN ('referral', 'campaign') "
                         f"GROUP BY label, country ORDER BY hits DESC LIMIT 40")
-    top_pages = d1(db, f"SELECT label, path, COUNT(*) AS hits FROM hits WHERE ts >= {since} AND kind != 'bot' "
+    top_pages = d1(db, f"SELECT label, path, COUNT(*) AS hits FROM hits WHERE ts >= {since} AND kind IN ('referral', 'campaign') "
                        f"GROUP BY label, path ORDER BY hits DESC LIMIT 20")
     return by_label, by_locale, by_country, top_pages
 
@@ -65,7 +78,7 @@ def main():
     args = parser.parse_args()
     if args.action == "init":
         d1(args.db, SCHEMA)
-        print(f"Table hits ready in {args.db}")
+        print(f"Tables hits, checks, audits and deploys ready in {args.db}")
         return
     by_label, by_locale, by_country, top_pages = report(args.db, args.days)
     text = (f"# AI crawler and AI referral traffic (last {args.days} days)\n\n## By source\n\n"

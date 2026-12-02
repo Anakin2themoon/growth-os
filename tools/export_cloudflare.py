@@ -19,7 +19,7 @@ def write(path, content):
     path.write_bytes(content.encode("utf-8") if isinstance(content, str) else content)
 
 
-def export(release, origin, output, name, aliases=(), state_file=None, traffic_db=None):
+def export(release, origin, output, name, aliases=(), state_file=None, traffic_db=None, access=None):
     if not release.contact_only:
         raise ValueError("The edge exporter requires a contact-only release")
     if output.exists():
@@ -49,7 +49,7 @@ def export(release, origin, output, name, aliases=(), state_file=None, traffic_d
             path = f"/{locale}/{route}"
             indexable = eligible(release.data, locale, route)
             routes[path] = indexable
-            context = dict(origin=origin, indexable=True, login_ready=False)
+            context = dict(origin=origin, indexable=True, login_ready=False, click_tracking=bool(traffic_db))
             if path == f"/{default}/home":
                 context["verification"] = verification
             html = portal.render(release.site, release.data, locale, route, {}, public=context)
@@ -66,7 +66,7 @@ def export(release, origin, output, name, aliases=(), state_file=None, traffic_d
     state, changed, removed = seo.page_state(pages, previous, date.today().isoformat())
     write(output / "page-state.json", json.dumps(state, indent=1, sort_keys=True))
     write(output / "changed-urls.json", json.dumps(dict(changed=changed, removed=removed), indent=1))
-    write(assets / "robots.txt", seo.robots_txt(origin, ["/auth/"], CLEAN_PARAMS))
+    write(assets / "robots.txt", seo.robots_txt(origin, ["/auth/", "/admin", "/go/"], CLEAN_PARAMS))
     write(assets / "sitemap.xml", release.sitemap(origin, {url: row["lastmod"] for url, row in state.items()}))
     write(assets / "llms.txt", seo.llms_txt(release, origin))
     for filename, content in release.verification_files.items():
@@ -77,10 +77,18 @@ def export(release, origin, output, name, aliases=(), state_file=None, traffic_d
         origin=origin, default=default, routes=routes, contact=contact, indexnow=indexnow,
         verification_files=["/" + filename for filename in release.verification_files],
         aliases=list(aliases), ai_bots=list(seo.AI_BOTS), ai_referrers=seo.AI_REFERRERS,
+        channels=[kind for kind, value in release.data["site"]["contact"].items() if portal.safe_contact(kind, value)],
+        health=[f"/{locale}/home" for locale in release.locales]
+               + [f"/{default}/catalog", f"/{default}/about", "/sitemap.xml", "/robots.txt", "/llms.txt"],
     ), ensure_ascii=False))
     write(output / "portal.mjs", WORKER.read_bytes())
+    write(output / "admin.mjs", WORKER.with_name("admin.mjs").read_bytes())
     traffic = {"d1_databases": [{"binding": "TRAFFIC", "database_name": traffic_db[0], "database_id": traffic_db[1]}]} \
         if traffic_db else {}
+    if traffic_db:
+        traffic["triggers"] = {"crons": ["17 1 * * *"]}  # daily health check, 09:17 Beijing time
+    if access:
+        traffic["vars"] = {"ACCESS_TEAM_DOMAIN": access[0], "ACCESS_AUD": access[1]}
     write(output / "wrangler.json", json.dumps({
         **traffic,
         "name": name, "main": "portal.mjs", "compatibility_date": "2026-12-01",
@@ -102,6 +110,8 @@ def main():
     parser.add_argument("--name", required=True, help="Cloudflare Worker name")
     parser.add_argument("--traffic-db", nargs=2, metavar=("NAME", "ID"),
                         help="D1 database for AI crawler/referral counts (binding TRAFFIC)")
+    parser.add_argument("--access", nargs=2, metavar=("TEAM_DOMAIN", "AUD"),
+                        help="Cloudflare Access team domain and application AUD tag protecting /admin")
     parser.add_argument("--state", type=Path, help="Page-hash state of the previous release (lastmod and IndexNow)")
     parser.add_argument("--alias", action="append", default=[],
                         help="Extra hostname (e.g. www.example.com) that 301-redirects to the origin")
@@ -113,7 +123,8 @@ def main():
     for alias in args.alias:
         if not alias or "/" in alias or ":" in alias or alias == host.hostname:
             parser.error("--alias takes a bare hostname different from the origin")
-    export(Release(args.release), args.origin, args.output, args.name, args.alias, args.state, args.traffic_db)
+    export(Release(args.release), args.origin, args.output, args.name, args.alias, args.state, args.traffic_db,
+           args.access)
 
 
 if __name__ == "__main__":

@@ -144,6 +144,13 @@ def render(site_id, data, locale, route, args, *, public=None):
     def request_link(values=None, cls=""):
         return link(url("contact" if contact_only else "rfq",values),t["request"],cls)
 
+    def channel_link(kind, target, label, cls=""):
+        """A contact link; on the edge export the browser pings /go/<kind> so clicks can be counted."""
+        ping = ""
+        if public is not None and public.get("click_tracking"):
+            ping = f' ping="/go/{h(kind)}?{h(urlencode({"from": f"{base}/{route}"}))}"'
+        return f'<a class="{h(cls)}" href="{h(target)}"{ping}>{h(label)}</a>'
+
     def country_name(row):
         market_entry = localized.get("market/" + row["country_code"],{})
         return market_entry.get("label") or (row.get("name_zh",row["country_code"]) if locale == "zh" else row["country_code"])
@@ -317,7 +324,7 @@ def render(site_id, data, locale, route, args, *, public=None):
             target = safe_contact(channel, config)
             if target:
                 label = config.get("address", names.get(channel,channel)) if channel == "email" else names.get(channel,channel)
-                links.append(link(target,label,"chip"))
+                links.append(channel_link(channel,target,label,"chip"))
         channels = '<div class="markets">' + "".join(links) + '</div>'
         if not contact_only or page != "contact":
             return channels
@@ -408,6 +415,22 @@ def render(site_id, data, locale, route, args, *, public=None):
                 for r, a in answered[:4]) + '</div>')
         return html
 
+    def guide_link(step):
+        target = step.get("related")
+        if not target or not available(data, locale, target) or not localized.get(target, {}).get("heading"):
+            return ""
+        return f'<p class="step-guide">{link(url(target), localized[target]["heading"], "small-link")}</p>'
+
+    def process_backlink():
+        """On a guide page, link back to the first process step that cites it."""
+        steps = (data.get("process") or {}).get("steps") or []
+        step = next((s for s in steps if s.get("related") == route), None)
+        if public is None or not step:
+            return ""
+        number = steps.index(step) + 1
+        text = f'{data["process"]["heading"][locale]} · {number}. {step["name"][locale]}'
+        return f'<p class="step-guide">{link(url("about") + "#step-" + step["id"], text, "small-link")}</p>'
+
     def process(full):
         """Ordered buying process from release data: a numbered strip on home, the full table on about."""
         steps = (data.get("process") or {}).get("steps")
@@ -421,7 +444,7 @@ def render(site_id, data, locale, route, args, *, public=None):
         rows = "".join(
             f'<li id="step-{h(s["id"])}"><span class="step-no">{n}</span><div><h3>{h(s["name"][locale])}</h3><dl>'
             f'<dt>{h(lt["process_task"])}</dt><dd>{h(s["task"][locale])}</dd>'
-            f'<dt>{h(lt["process_output"])}</dt><dd>{h(s["output"][locale])}</dd></dl></div></li>'
+            f'<dt>{h(lt["process_output"])}</dt><dd>{h(s["output"][locale])}</dd></dl>{guide_link(s)}</div></li>'
             for n, s in enumerate(steps, 1))
         flows = "".join(
             f'<div class="flow" id="flow-{h(f["id"])}"><h3>{h(f["label"][locale])}</h3><ol class="flow-chain">'
@@ -435,6 +458,8 @@ def render(site_id, data, locale, route, args, *, public=None):
                     for name in blueprint["components"] if name != "rfq" or (page != "detail" and not contact_only))
     if page == "about":
         body += process(True)
+    if page == "guide":
+        body += process_backlink()
     body += documents()
     if page in {"privacy", "terms"} and "content_list" not in blueprint["components"]:
         body += content_list()
@@ -462,13 +487,13 @@ def render(site_id, data, locale, route, args, *, public=None):
         local_links.append(f'<a lang="{h(key)}"{current} href="{h(path)}">{h(LABELS[key])}</a>')
     footer = f'<footer><strong>{h(brand)}</strong><div>{link(url("privacy"),t["privacy"])} {link(url("contact"),t["contact"])}</div></footer>'
     channel_names = {"whatsapp": "WhatsApp", "telegram": "Telegram"}
-    channels = [(safe_contact(kind, config), config.get("address") if kind == "email" else channel_names.get(kind, kind))
+    channels = [(kind, safe_contact(kind, config), config.get("address") if kind == "email" else channel_names.get(kind, kind))
                 for kind, config in site["contact"].items()]
-    channels = [(target, label) for target, label in channels if target]
+    channels = [(kind, target, label) for kind, target, label in channels if target]
     topbar = ""
     if public is not None and categories:
         if channels:
-            topbar = '<div class="topbar"><div>' + "".join(link(target, label) for target, label in channels) + '</div></div>'
+            topbar = '<div class="topbar"><div>' + "".join(channel_link(kind, target, label) for kind, target, label in channels) + '</div></div>'
         home_intro = localized.get("home", {}).get("intro") or t["intro"]
         columns = [
             f'<div><strong class="footer-brand">{h(brand)}</strong><p>{h(home_intro)}</p></div>',
@@ -478,7 +503,7 @@ def render(site_id, data, locale, route, args, *, public=None):
             f'<div><h2>{h(lt["quick_links"])}</h2><ul>' + "".join(
                 f'<li>{link(url(p), t.get(p, p))}</li>' for p in [*site["navigation"], "privacy"]) + '</ul></div>',
             f'<div><h2>{h(t["contact"])}</h2><ul>' + "".join(
-                f'<li>{link(target, label)}</li>' for target, label in channels) + '</ul></div>',
+                f'<li>{channel_link(kind, target, label)}</li>' for kind, target, label in channels) + '</ul></div>',
         ]
         footer = f'<footer class="site-footer"><div class="footer-columns">{"".join(columns)}</div></footer>'
     banner = f'<div class="preview">{h(t["preview"])}</div>' if public is None else ""

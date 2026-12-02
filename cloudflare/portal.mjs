@@ -1,4 +1,5 @@
 import config from "./routing.json";
+import { admin, runChecks } from "./admin.mjs";
 
 const contentPolicy = "default-src 'self'; style-src 'self' 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
 const publicHost = new URL(config.origin).host;
@@ -33,11 +34,32 @@ function classify(request, url) {
   return campaign ? ["campaign", campaign] : null;
 }
 
+// Contact-link pings (<a ping="/go/<channel>?from=<page>">): count the click, store no visitor data.
+async function contactPing(request, env, url) {
+  const channel = url.pathname.slice(4);
+  const from = url.searchParams.get("from") || "";
+  if (request.method === "POST" && env.TRAFFIC && (config.channels || []).includes(channel)
+      && Object.hasOwn(config.routes, from) && new URL(request.url).host === publicHost) {
+    await env.TRAFFIC.prepare(
+      "INSERT INTO hits (ts, kind, label, path, status, country) VALUES (?, 'click', ?, ?, 204, ?)",
+    ).bind(new Date().toISOString(), channel, from, (request.cf && request.cf.country) || "").run().catch(() => {});
+  }
+  return new Response(null, { status: 204, headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" } });
+}
+
 export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(runChecks(env, config));
+  },
+
   async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    if (url.host === publicHost && (url.pathname === "/admin" || url.pathname.startsWith("/admin/"))) {
+      return admin(request, env, config);
+    }
+    if (url.host === publicHost && url.pathname.startsWith("/go/")) return contactPing(request, env, url);
     const response = await route(request, env);
     if (env.TRAFFIC && ctx) {
-      const url = new URL(request.url);
       const kind = classify(request, url);
       if (kind) {
         ctx.waitUntil(env.TRAFFIC.prepare(
