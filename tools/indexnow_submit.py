@@ -24,7 +24,9 @@ def submit(origin, key, urls, endpoint=ENDPOINT, opener=urllib.request.urlopen):
         body = json.dumps({"host": host, "key": key, "keyLocation": f"{origin}/{key}.txt",
                            "urlList": batch}).encode("utf-8")
         request = urllib.request.Request(endpoint, body, method="POST",
-                                         headers={"Content-Type": "application/json; charset=utf-8"})
+                                         headers={"Content-Type": "application/json; charset=utf-8",
+                                                  # The default Python-urllib agent is refused with 403.
+                                                  "User-Agent": "GrowthOS-IndexNow/1.0"})
         try:
             with opener(request, timeout=30) as response:
                 results.append((response.status, len(batch)))

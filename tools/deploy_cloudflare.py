@@ -15,6 +15,7 @@ import json
 import shutil
 import subprocess
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -27,6 +28,19 @@ WRANGLER = "wrangler@4.169.1"
 
 def git(repo, *args):
     return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def wait_until_live(origin, build, key, timeout=180):
+    """Poll until the edge serves this build's robots.txt (and IndexNow key file)."""
+    expected = (build / "assets" / "robots.txt").read_bytes()
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        robots = seo_audit.fetch(origin + "/robots.txt")
+        proof = seo_audit.fetch(f"{origin}/{key}.txt") if key else (200, {}, key.encode())
+        if robots[0] == 200 and robots[2] == expected and proof[0] == 200 and proof[2].strip() == key.encode():
+            return
+        time.sleep(10)
+    print("warning: the new build was not visible at the edge within the timeout", file=sys.stderr)
 
 
 def main():
@@ -64,11 +78,17 @@ def main():
     state_file.parent.mkdir(exist_ok=True)
     shutil.copyfile(build / "page-state.json", state_file)
 
+    key = release.indexnow_key
+    wait_until_live(args.origin, build, key)
     changes = json.loads((build / "changed-urls.json").read_text(encoding="utf-8"))
     urls = sorted(set(changes["changed"] + changes["removed"]))
-    key = release.indexnow_key
     if key and urls:
-        for status, count in indexnow_submit.submit(args.origin, key, urls):
+        for attempt in range(4):
+            results = indexnow_submit.submit(args.origin, key, urls)
+            if all(status in (200, 202) for status, _ in results) or attempt == 3:
+                break
+            time.sleep(30)  # 403 right after deploy: the engines have not fetched the key file yet
+        for status, count in results:
             print(f"IndexNow: HTTP {status} for {count} URLs")
     elif not key:
         print("IndexNow: no indexnow_key in the release; skipped")

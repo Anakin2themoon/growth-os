@@ -26,6 +26,8 @@ ENGINES = {
     "Apple (Safari)": ("Applebot", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 "
                                     "(KHTML, like Gecko) Version/17.0 Safari/605.1.15 (Applebot/0.1)"),
 }
+# Scripts where one character carries roughly a word: shorter descriptions are normal.
+DENSE_SCRIPTS = {"zh", "ja", "ko", "th"}
 ANSWER_BOTS = ("OAI-SearchBot", "GPTBot", "PerplexityBot", "ClaudeBot", "Google-Extended")
 BROWSER = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 
@@ -198,7 +200,7 @@ class Audit:
             description = (page.meta.get("description") or [""])[0]
             if not description:
                 self.add("Pages", "error", f"{url} has no meta description")
-            elif not 50 <= len(description) <= 200:
+            elif not (15 if locale in DENSE_SCRIPTS else 50) <= len(description) <= 200:
                 self.add("Pages", "info", f"{url} description is {len(description)} chars")
             canonical = next((l.get("href") for l in page.links if l.get("rel") == "canonical"), None)
             if canonical != url:
