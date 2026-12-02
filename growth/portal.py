@@ -287,7 +287,7 @@ def render(site_id, data, locale, route, args, *, public=None):
             photos = [x for x in ordered if x["media"]]
             hero_item = next((x for x in public_catalog if x["media"]), None)
             photo = next((x for x in photos if x is not hero_item), photos[0] if photos else None)
-            img = (f'<img src="/media/{site_id}/{quote(photo["media"][0]["path"], safe="/")}" alt="" '
+            img = (f'<img src="/media/{site_id}/{quote(photo["media"][0]["path"], safe="/")}" alt="{h(product_name(photo))}" '
                    f'width="480" height="320" loading="lazy">' if photo else '<div class="placeholder"></div>')
             names = " · ".join(product_name(x) for x in ordered[:3])
             tiles.append(f'<a class="category-tile" href="{h(category_anchor(category))}">{img}<span>'
