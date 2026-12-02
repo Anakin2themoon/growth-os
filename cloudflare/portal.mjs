@@ -26,7 +26,10 @@ function classify(request, url) {
   const referrers = config.ai_referrers || {};
   const match = Object.keys(referrers).find((name) => host === name || host.endsWith("." + name)
     || source === name);
-  return match ? ["referral", referrers[match]] : null;
+  if (match) return ["referral", referrers[match]];
+  // Off-site channel links carry utm_source (e.g. dzen, vk, linkedin): count them as campaigns.
+  const campaign = source.toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 40);
+  return campaign ? ["campaign", campaign] : null;
 }
 
 export default {
