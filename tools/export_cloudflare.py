@@ -19,7 +19,7 @@ def write(path, content):
     path.write_bytes(content.encode("utf-8") if isinstance(content, str) else content)
 
 
-def export(release, origin, output, name, aliases=(), state_file=None):
+def export(release, origin, output, name, aliases=(), state_file=None, traffic_db=None):
     if not release.contact_only:
         raise ValueError("The edge exporter requires a contact-only release")
     if output.exists():
@@ -76,10 +76,13 @@ def export(release, origin, output, name, aliases=(), state_file=None):
     write(output / "routing.json", json.dumps(dict(
         origin=origin, default=default, routes=routes, contact=contact, indexnow=indexnow,
         verification_files=["/" + filename for filename in release.verification_files],
-        aliases=list(aliases),
+        aliases=list(aliases), ai_bots=list(seo.AI_BOTS), ai_referrers=seo.AI_REFERRERS,
     ), ensure_ascii=False))
     write(output / "portal.mjs", WORKER.read_bytes())
+    traffic = {"d1_databases": [{"binding": "TRAFFIC", "database_name": traffic_db[0], "database_id": traffic_db[1]}]} \
+        if traffic_db else {}
     write(output / "wrangler.json", json.dumps({
+        **traffic,
         "name": name, "main": "portal.mjs", "compatibility_date": "2026-12-01",
         "workers_dev": False, "preview_urls": False,
         "routes": [{"pattern": host, "custom_domain": True} for host in [urlsplit(origin).netloc, *aliases]],
@@ -97,6 +100,8 @@ def main():
     parser.add_argument("--origin", required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--name", required=True, help="Cloudflare Worker name")
+    parser.add_argument("--traffic-db", nargs=2, metavar=("NAME", "ID"),
+                        help="D1 database for AI crawler/referral counts (binding TRAFFIC)")
     parser.add_argument("--state", type=Path, help="Page-hash state of the previous release (lastmod and IndexNow)")
     parser.add_argument("--alias", action="append", default=[],
                         help="Extra hostname (e.g. www.example.com) that 301-redirects to the origin")
@@ -108,7 +113,7 @@ def main():
     for alias in args.alias:
         if not alias or "/" in alias or ":" in alias or alias == host.hostname:
             parser.error("--alias takes a bare hostname different from the origin")
-    export(Release(args.release), args.origin, args.output, args.name, args.alias, args.state)
+    export(Release(args.release), args.origin, args.output, args.name, args.alias, args.state, args.traffic_db)
 
 
 if __name__ == "__main__":

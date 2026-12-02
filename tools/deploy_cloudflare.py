@@ -49,6 +49,7 @@ def main():
     parser.add_argument("--origin", required=True)
     parser.add_argument("--name", required=True, help="Cloudflare Worker name")
     parser.add_argument("--alias", action="append", default=[])
+    parser.add_argument("--traffic-db", nargs=2, metavar=("NAME", "ID"), help="D1 database for AI traffic counts")
     parser.add_argument("--note", default="", help="Short description for the deployment message")
     parser.add_argument("--skip-audit", action="store_true")
     parser.add_argument("--dry-run", action="store_true", help="Export only; no deploy, IndexNow or state update")
@@ -65,7 +66,7 @@ def main():
     state_file = industry / "deploy-state" / "page-state.json"
     build = ROOT / ".artifacts" / datetime.now().strftime("edge-%Y%m%d-%H%M%S")
     release = Release(args.release)
-    export_cloudflare.export(release, args.origin, build, args.name, args.alias, state_file)
+    export_cloudflare.export(release, args.origin, build, args.name, args.alias, state_file, args.traffic_db)
     if args.dry_run:
         print(f"Dry run: build in {build}")
         return

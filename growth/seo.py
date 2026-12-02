@@ -29,9 +29,27 @@ ICON_FILES = ("favicon.ico", "apple-touch-icon.png", "icons/icon-192.png", "icon
 # answer engines that cite public pages.
 CRAWLERS = (
     "Googlebot", "Bingbot", "YandexBot", "Applebot", "DuckDuckBot",
-    "Google-Extended", "Applebot-Extended", "GPTBot", "OAI-SearchBot", "ChatGPT-User",
+    # Gemini answers ground on Google Search; Google-Extended governs Gemini use.
+    "Google-Extended", "Applebot-Extended",
+    # Yandex Search with Alice AI: Yandex may ignore `*` rules for these robots,
+    # so they are named explicitly (https://yandex.ru/support/webmaster/en/alice).
+    "YandexAdditional", "YandexAdditionalBot",
+    # ChatGPT search (OAI-SearchBot), user-triggered fetches and training crawler.
+    "OAI-SearchBot", "ChatGPT-User", "GPTBot",
     "PerplexityBot", "ClaudeBot", "Claude-SearchBot", "CCBot",
 )
+
+# User-agent and referrer markers for AI traffic tracking (substring, case-insensitive).
+AI_BOTS = (
+    "Googlebot", "Google-Extended", "GoogleOther", "bingbot", "YandexBot", "YandexAdditional",
+    "Applebot", "OAI-SearchBot", "ChatGPT-User", "GPTBot", "PerplexityBot", "ClaudeBot", "Claude-SearchBot",
+)
+AI_REFERRERS = {
+    "chatgpt.com": "ChatGPT", "chat.openai.com": "ChatGPT", "gemini.google.com": "Gemini",
+    "alice.yandex.ru": "Alice", "ya.ru": "Yandex", "yandex.ru": "Yandex", "yandex.kz": "Yandex",
+    "yandex.com": "Yandex", "perplexity.ai": "Perplexity", "copilot.microsoft.com": "Copilot",
+    "bing.com": "Bing", "google.com": "Google", "claude.ai": "Claude",
+}
 
 
 def h(value):

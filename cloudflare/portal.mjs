@@ -14,8 +14,39 @@ function asset(env, url, name, method) {
   return env.ASSETS.fetch(new Request(new URL(name, url), { method }));
 }
 
+// AI crawler and AI-referral tracking (optional D1 binding TRAFFIC). Only the matched
+// label, path, status and country are stored: no IP address, no full user agent.
+function classify(request, url) {
+  const agent = (request.headers.get("User-Agent") || "").toLowerCase();
+  const bot = (config.ai_bots || []).find((name) => agent.includes(name.toLowerCase()));
+  if (bot) return ["bot", bot];
+  const source = url.searchParams.get("utm_source") || "";
+  let host = "";
+  try { host = new URL(request.headers.get("Referer") || "").hostname.replace(/^www\./, ""); } catch {}
+  const referrers = config.ai_referrers || {};
+  const match = Object.keys(referrers).find((name) => host === name || host.endsWith("." + name)
+    || source === name);
+  return match ? ["referral", referrers[match]] : null;
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
+    const response = await route(request, env);
+    if (env.TRAFFIC && ctx) {
+      const url = new URL(request.url);
+      const kind = classify(request, url);
+      if (kind) {
+        ctx.waitUntil(env.TRAFFIC.prepare(
+          "INSERT INTO hits (ts, kind, label, path, status, country) VALUES (?, ?, ?, ?, ?, ?)",
+        ).bind(new Date().toISOString(), kind[0], kind[1], url.pathname.slice(0, 200), response.status,
+          (request.cf && request.cf.country) || "").run().catch(() => {}));
+      }
+    }
+    return response;
+  },
+};
+
+async function route(request, env) {
     const url = new URL(request.url);
     if ((config.aliases || []).includes(url.host)) {
       url.protocol = "https:";
@@ -93,5 +124,4 @@ export default {
       }
     }
     return new Response(result.body, { status: result.status, headers });
-  },
-};
+}
