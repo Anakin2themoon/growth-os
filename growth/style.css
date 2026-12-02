@@ -438,3 +438,6 @@ summary { cursor: pointer; }
   .footer-columns { grid-template-columns: minmax(0, 1fr); }
   .category-tabs a { min-height: 40px; }
 }
+.detail dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0 0 16px; }
+.detail dt { color: var(--muted); font-size: .88rem; }
+.detail dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }

@@ -1,6 +1,15 @@
 """Interface labels for the public portal's category, stats, guide and footer sections."""
 KEYS = ("categories", "items_n", "stat_products", "stat_categories", "stat_markets", "stat_languages",
-        "guides", "questions", "view_all", "quick_links", "read_answer")
+        "guides", "questions", "view_all", "quick_links", "read_answer", "hs_code", "cn_code")
+# HS heading (first 6 digits, international) and the full Chinese national tariff code.
+CODE_LABELS = {
+    "en": ("HS code", "China customs code"), "zh": ("HS 编码", "中国海关商品编码"),
+    "ru": ("Код ГС (HS)", "Код по таможенному тарифу КНР"), "ar": ("رمز النظام المنسق (HS)", "رمز الجمارك الصينية"),
+    "hy": ("ՀԱ կոդ (HS)", "Չինաստանի մաքսային կոդ"), "kk": ("HS коды", "ҚХР кедендік коды"),
+    "uz": ("HS kodi", "XXR bojxona kodi"), "vi": ("Mã HS", "Mã hải quan Trung Quốc"),
+    "th": ("รหัส HS", "รหัสศุลกากรจีน"), "id": ("Kode HS", "Kode pabean Tiongkok"),
+    "ms": ("Kod HS", "Kod kastam China"),
+}
 TEXT = {
     "en": ("Product categories", "{n} products", "Products", "Categories", "Destination markets", "Languages",
            "Procurement guides", "Buying questions", "View all", "Quick links", "Read the answer"),
@@ -28,4 +37,4 @@ TEXT = {
 
 
 def layout_text(locale):
-    return dict(zip(KEYS, TEXT.get(locale, TEXT["en"])))
+    return dict(zip(KEYS, TEXT.get(locale, TEXT["en"]) + CODE_LABELS.get(locale, CODE_LABELS["en"])))

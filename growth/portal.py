@@ -190,6 +190,11 @@ def render(site_id, data, locale, route, args, *, public=None):
         if page == "detail":
             specs = "".join(f'<dt>{h(local_name(f["labels"], locale))}</dt><dd>{h(current["attributes"][f["key"]])} {h(f.get("unit",""))}</dd>'
                             for f in fields if f["visibility"] == "public" and current["attributes"].get(f["key"]) is not None)
+            code = data.get("hs_codes", {}).get(entity)
+            if code:  # first 6 digits are the international HS heading; the rest is the national extension
+                specs += f'<dt>{h(lt["hs_code"])}</dt><dd>{h(code[:4] + "." + code[4:6])}</dd>'
+                if len(code) > 6:
+                    specs += f'<dt>{h(lt["cn_code"])}</dt><dd>{h(code)}</dd>'
             category = category_of.get(entity)
             chip = (f'<p>{link(category_anchor(category), category["labels"][locale], "chip category-chip")}</p>'
                     if category else "")

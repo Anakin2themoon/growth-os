@@ -194,6 +194,9 @@ class PublicTests(unittest.TestCase):
         self.assertIn('"@type": "ItemList", "name": "Vegetables"', catalog)
         detail = self.call("GET", "/zh/detail/sample-item")[2]
         self.assertIn('href="/zh/catalog#cat-vegetables">蔬菜</a>', detail)
+        self.release.data["hs_codes"] = {"sample-item": "0808100000"}
+        detail = self.call("GET", "/en/detail/sample-item")[2]
+        self.assertIn("<dt>HS code</dt><dd>0808.10</dd><dt>China customs code</dt><dd>0808100000</dd>", detail)
         home = self.call("GET", "/en/home")[2]
         self.assertIn('class="category-tile" href="/en/catalog#cat-vegetables"', home)
         self.assertIn('class="stats-strip"', home)

@@ -146,6 +146,11 @@ class Release:
         self.data = dict(site=settings,catalog=catalog,markets=data["markets"],pages=data["pages"],questions=[],company_documents=documents)
         self.data["categories"] = catalog_categories(config.get("catalog_categories", []), self.locales,
                                                      [row["id"] for row in catalog])
+        hs_codes = config.get("hs_codes", {})
+        if (not isinstance(hs_codes, dict) or set(hs_codes) - {row["id"] for row in catalog}
+                or not all(isinstance(code, str) and re.fullmatch(r"\d{6}(\d{2}){0,2}", code) for code in hs_codes.values())):
+            raise ValueError("Invalid hs_codes: catalog item IDs mapped to 6, 8 or 10 digit codes")
+        self.data["hs_codes"] = dict(hs_codes)
         self.items = {row["id"] for row in catalog}
         self.markets = {row["country_code"] for row in data["markets"]}
         self.pages = {row["id"] for row in data["pages"]} - {"item","market","rfq","terms"}
