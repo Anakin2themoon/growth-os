@@ -82,8 +82,10 @@ def main():
         ai_traffic.d1(args.traffic_db[0], ai_traffic.SCHEMA)  # idempotent: tables for the operations console
     deployed = subprocess.run([npx, "--yes", WRANGLER, "deploy", "--message", message], cwd=build,
                               capture_output=True, text=True, encoding="utf-8")
-    sys.stdout.write(deployed.stdout)
-    sys.stderr.write(deployed.stderr)
+    for stream, text in ((sys.stdout, deployed.stdout), (sys.stderr, deployed.stderr)):
+        stream.flush()
+        stream.buffer.write(text.encode("utf-8", "replace"))  # wrangler prints emoji; Windows consoles may be GBK
+        stream.flush()
     if deployed.returncode:
         sys.exit(deployed.returncode)
     version = (re.search(r"Current Version ID: (\S+)", deployed.stdout) or [None, ""])[1]
