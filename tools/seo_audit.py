@@ -264,6 +264,7 @@ class Audit:
                 if len(items) > 60:
                     lines.append(f"- … {len(items) - 60} more")
         lines += ["", f"Totals: {levels['error']} errors, {levels['warn']} warnings, {levels['info']} notes."]
+        self.totals = dict(errors=levels["error"], warnings=levels["warn"], notes=levels["info"], pages=checked)
         return "\n".join(lines) + "\n", levels["error"]
 
 
