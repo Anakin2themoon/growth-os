@@ -1,9 +1,10 @@
 // node --test tests/admin_access.test.mjs
-// Cloudflare Access JWT verification for /admin: valid token accepted; wrong audience, issuer,
+// /admin login: Cloudflare Access JWT verification and the ADMIN_PASSWORD Basic login.
+// Access JWT: valid token accepted; wrong audience, issuer,
 // expiry, signature or missing configuration rejected.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { accessIdentity } from "../cloudflare/admin.mjs";
+import { accessIdentity, passwordIdentity } from "../cloudflare/admin.mjs";
 
 const team = "example-team.cloudflareaccess.com";
 const aud = "a".repeat(64);
@@ -43,4 +44,17 @@ test("rejects bad tokens and missing configuration", async () => {
   assert.equal(await accessIdentity(request(await token(good)), {}), null);
   assert.equal(await accessIdentity(request(await token(good)), { ...env, ACCESS_TEAM_DOMAIN: "evil.example.com" }), null);
   assert.equal(await accessIdentity(request("a.b.c"), env), null);
+});
+
+const basic = (user, pass) => new Request("https://example.com/admin",
+  { headers: { Authorization: "Basic " + Buffer.from(user + ":" + pass).toString("base64") } });
+
+test("password login accepts only admin + the configured secret", async () => {
+  const secretEnv = { ADMIN_PASSWORD: "x".repeat(32) };
+  assert.equal(await passwordIdentity(basic("admin", "x".repeat(32)), secretEnv), "admin");
+  assert.equal(await passwordIdentity(basic("admin", "x".repeat(31)), secretEnv), null);
+  assert.equal(await passwordIdentity(basic("root", "x".repeat(32)), secretEnv), null);
+  assert.equal(await passwordIdentity(new Request("https://example.com/admin"), secretEnv), null);
+  assert.equal(await passwordIdentity(basic("admin", "short"), { ADMIN_PASSWORD: "short" }), null);
+  assert.equal(await passwordIdentity(basic("admin", ""), {}), null);
 });

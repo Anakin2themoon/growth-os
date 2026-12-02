@@ -1,7 +1,7 @@
 // Operations console for the edge portal: health checks (Cron), crawler / AI referral / contact-click
 // statistics, audit and deploy history, all read from the D1 binding TRAFFIC.
-// /admin is served only behind Cloudflare Access: the Worker verifies the Access JWT itself and fails
-// closed when ACCESS_TEAM_DOMAIN / ACCESS_AUD are not configured.
+// /admin requires either a Cloudflare Access JWT (ACCESS_TEAM_DOMAIN / ACCESS_AUD, verified here) or
+// HTTP Basic login "admin" + the Worker secret ADMIN_PASSWORD. With neither configured it stays closed.
 
 const ENGINES = ["Googlebot", "bingbot", "YandexBot", "Applebot"];
 const adminPolicy = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
@@ -48,6 +48,27 @@ export async function accessIdentity(request, env, now = Date.now()) {
   } catch {
     return null;
   }
+}
+
+// ---- Password login (Worker secret ADMIN_PASSWORD) ---------------------------------------------
+async function digest(text) {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+}
+
+export async function passwordIdentity(request, env) {
+  const secret = env.ADMIN_PASSWORD || "";
+  if (secret.length < 16) return null; // refuse weak or missing secrets
+  const header = request.headers.get("Authorization") || "";
+  if (!header.startsWith("Basic ")) return null;
+  let decoded = "";
+  try { decoded = atob(header.slice(6).trim()); } catch { return null; }
+  const split = decoded.indexOf(":");
+  if (split < 0) return null;
+  // Compare fixed-length digests so the comparison time does not depend on the password.
+  const [given, expected] = await Promise.all([digest(decoded), digest("admin:" + secret)]);
+  let difference = 0;
+  for (let i = 0; i < given.length; i++) difference |= given[i] ^ expected[i];
+  return difference === 0 ? "admin" : null;
 }
 
 // ---- Health checks --------------------------------------------------------------------------
@@ -180,9 +201,14 @@ ${notice ? `<p class="notice">${esc(notice)}</p>` : ""}
 
 export async function admin(request, env, config, handle) {
   const url = new URL(request.url);
-  const email = await accessIdentity(request, env);
+  const email = (await accessIdentity(request, env)) ?? (await passwordIdentity(request, env));
   if (email === null) {
-    return page(403, "<!doctype html><meta charset=utf-8><title>403</title><p>需要通过 Cloudflare Access 登录。</p>");
+    if ((env.ADMIN_PASSWORD || "").length >= 16) {
+      const response = page(401, "<!doctype html><meta charset=utf-8><title>401</title><p>需要登录运营后台。</p>");
+      response.headers.set("WWW-Authenticate", 'Basic realm="Operations console", charset="UTF-8"');
+      return response;
+    }
+    return page(403, "<!doctype html><meta charset=utf-8><title>403</title><p>运营后台尚未配置登录方式。</p>");
   }
   if (url.pathname === "/admin/check") {
     if (request.method !== "POST" || request.headers.get("Origin") !== config.origin) {
