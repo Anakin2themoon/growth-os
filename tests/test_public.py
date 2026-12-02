@@ -202,6 +202,29 @@ class PublicTests(unittest.TestCase):
         self.assertIn('class="stats-strip"', home)
         self.assertIn('class="site-footer"', home)
 
+    def test_flat_catalog_and_photo_carousel(self):
+        labels = {"en": "Vegetables", "zh": "蔬菜"}
+        self.release.data["categories"] = catalog_categories(
+            [{"id": "vegetables", "labels": labels, "items": ["sample-item"]}], ("en", "zh"), ["sample-item"])
+        self.release.data["flat_catalog"] = True
+        item = self.release.data["catalog"][0]
+        photo = lambda n: {"path": f"assets/p{n}.webp", "provenance": "licensed_reference", "actual_batch": False,
+                           "author": f"Author {n}", "license": "CC BY-SA 4.0",
+                           "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+                           "source_url": f"https://commons.wikimedia.org/wiki/File:P{n}.jpg"}
+        item["media"] = [photo(1), photo(2), photo(3)]
+        catalog = self.call("GET", "/en/catalog")[2]
+        self.assertNotIn("category-tabs", catalog)
+        self.assertNotIn('id="cat-vegetables"', catalog)
+        home = self.call("GET", "/en/home")[2]
+        self.assertNotIn("category-tile", home)
+        self.assertNotIn('class="small-link" href="/en/catalog"', home)
+        self.assertIn('<div class="section-head" id="products">', home)
+        self.assertNotIn('#cat-vegetables', self.call("GET", "/zh/detail/sample-item")[2])
+        self.assertIn('<figure class="carousel carousel-3"><div class="slides">', catalog)
+        self.assertEqual(catalog.count('loading="lazy" style="--i:'), 2 * catalog.count("carousel-3"))
+        self.assertIn('Author 3</a> (<a', catalog)
+
     def test_procurement_process_on_home_and_about(self):
         loc = ("en", "zh")
         both = lambda en, zh: {"en": en, "zh": zh}

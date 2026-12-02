@@ -110,6 +110,8 @@ def render(site_id, data, locale, route, args, *, public=None):
     lt = layout_text(locale)
     categories = data.get("categories", [])
     category_of = {item: category for category in categories for item in category["items"]}
+    # flat_catalog: keep category data (llms.txt, layout) but show every product in one list.
+    show_categories = bool(categories) and not data.get("flat_catalog")
 
     def grouped(items):
         """[(category or None, items)] in category order; uncategorized items last."""
@@ -161,24 +163,31 @@ def render(site_id, data, locale, route, args, *, public=None):
 
     def picture(item):
         if item and item["media"]:
-            photo = item["media"][0]
-            path = quote(photo["path"], safe="/")
+            photos = item["media"]
+            photo = photos[0]
             alt_text = photo.get("alt")
             alt = alt_text.get(locale, "") if locale in MEDIA and isinstance(alt_text, dict) else local_name(alt_text, locale)
             if not alt:
                 alt = REFERENCE_ALT.get(locale, REFERENCE_ALT["en"]) if photo.get("reference_scope") == "category" else product_name(item)
             caption = h(t["reference"])
             if photo.get("provenance") == "licensed_reference":
-                caption = ""
-                author = photo.get("author", "")
-                license_name = photo.get("license", "")
-                source = media_link(photo.get("source_url"))
-                license_url = media_link(photo.get("license_url"))
-                if author and license_name and source and license_url:
-                    credit = f'{link(source, author)} · {link(license_url, license_name)} · {h(IMAGE_EDIT.get(locale, IMAGE_EDIT["en"]))}'
-                    caption = f'<span class="photo-credit">{credit}</span>'
+                credits = []
+                for p in photos:
+                    source, license_url = media_link(p.get("source_url")), media_link(p.get("license_url"))
+                    if p.get("author") and p.get("license") and source and license_url:
+                        credits.append(f'{link(source, p["author"])} ({link(license_url, p["license"])})')
+                caption = (f'<span class="photo-credit">{" · ".join(credits)} · '
+                           f'{h(IMAGE_EDIT.get(locale, IMAGE_EDIT["en"]))}</span>') if credits else ""
             description = f'<figcaption>{caption}</figcaption>' if caption else ""
-            return f'<figure><img src="/media/{site_id}/{path}" alt="{h(alt)}" width="720" height="480">{description}</figure>'
+            if len(photos) == 1:
+                path = quote(photo["path"], safe="/")
+                return f'<figure><img src="/media/{site_id}/{path}" alt="{h(alt)}" width="720" height="480">{description}</figure>'
+            # Auto-rotating crossfade (pure CSS, so crawlers and no-JS visitors still get every image).
+            slides = "".join(
+                f'<img src="/media/{site_id}/{quote(p["path"], safe="/")}" alt="{h(alt) if i == 0 else ""}" '
+                f'width="720" height="480"{" loading=\"lazy\"" if i else ""} style="--i:{i}">'
+                for i, p in enumerate(photos))
+            return f'<figure class="carousel carousel-{len(photos)}"><div class="slides">{slides}</div>{description}</figure>'
         return f'<div class="placeholder"><span>{h(t["image"])}</span></div>'
 
     def cards(items):
@@ -202,7 +211,7 @@ def render(site_id, data, locale, route, args, *, public=None):
                 specs += f'<dt>{h(lt["hs_code"])}</dt><dd>{h(code[:4] + "." + code[4:6])}</dd>'
                 if len(code) > 6:
                     specs += f'<dt>{h(lt["cn_code"])}</dt><dd>{h(code)}</dd>'
-            category = category_of.get(entity)
+            category = category_of.get(entity) if show_categories else None
             chip = (f'<p>{link(category_anchor(category), category["labels"][locale], "chip category-chip")}</p>'
                     if category else "")
             return f'<div class="detail">{picture(current)}<div>{chip}<p>{h(t["no_stock"])}</p><dl>{specs}</dl>{request_link({"item":entity},"button")}</div></div>'
@@ -210,6 +219,8 @@ def render(site_id, data, locale, route, args, *, public=None):
             with_image = [x for x in items if x["media"]]
             prioritized = [x for x in items if x.get("featured") or any(
                 f["visibility"] == "private" and f["type"] == "number" and x["attributes"].get(f["key"]) == 0 for f in fields)]
+            if not show_categories and public is not None:
+                return f'<div class="section-head" id="products"><h2>{h(t["catalog"])}</h2></div>' + cards(items)
             return f'<div class="section-head"><h2>{h(t["featured"])}</h2>{link(url("catalog"),t["browse"],"small-link")}</div>' + cards((prioritized or with_image or items)[:8])
         options = []
         for f in filters:
@@ -224,7 +235,7 @@ def render(site_id, data, locale, route, args, *, public=None):
         shown = [x for x in items if all(str(x["attributes"].get(k, "")) == v or
                                         (region_field and k == region_field["key"] and str(x["attributes"].get(k,"")).startswith(v + "/")) for k,v in active.items())]
         form = f'<form class="filter">{"".join(options)}<button>{h(t["select"])}</button></form>' if options else ""
-        if not categories:
+        if not show_categories:
             return form + cards(shown)
         groups = grouped(shown)
         tabs = '<nav class="category-tabs" aria-label="' + h(lt["categories"]) + '">' + "".join(
@@ -287,7 +298,7 @@ def render(site_id, data, locale, route, args, *, public=None):
         if public is None or not categories:
             return hero_html
         groups = grouped(public_catalog)
-        stats = [(len(public_catalog), lt["stat_products"]), (len(groups), lt["stat_categories"]),
+        stats = [(len(public_catalog), lt["stat_products"]), (len(groups) if show_categories else 0, lt["stat_categories"]),
                  (len(public_markets), lt["stat_markets"]), (len(enabled), lt["stat_languages"])]
         strip = '<dl class="stats-strip">' + "".join(
             f'<div><dt>{h(label)}</dt><dd>{value}</dd></div>' for value, label in stats if value) + '</dl>'
@@ -305,6 +316,8 @@ def render(site_id, data, locale, route, args, *, public=None):
             tiles.append(f'<a class="category-tile" href="{h(category_anchor(category))}">{img}<span>'
                          f'<strong>{h(category["labels"][locale])}</strong>'
                          f'<em>{h(lt["items_n"].format(n=len(members)))}</em><small>{h(names)}</small></span></a>')
+        if not show_categories:
+            return hero_html + strip
         heading = f'<div class="section-title"><h2>{h(lt["categories"])}</h2></div>'
         return hero_html + strip + heading + '<div class="category-tiles">' + "".join(tiles) + '</div>'
 
@@ -427,8 +440,7 @@ def render(site_id, data, locale, route, args, *, public=None):
         step = next((s for s in steps if s.get("related") == route), None)
         if public is None or not step:
             return ""
-        number = steps.index(step) + 1
-        text = f'{data["process"]["heading"][locale]} · {number}. {step["name"][locale]}'
+        text = data["process"]["heading"][locale]
         return f'<p class="step-guide">{link(url("about") + "#step-" + step["id"], text, "small-link")}</p>'
 
     def process(full):
@@ -517,9 +529,9 @@ def render(site_id, data, locale, route, args, *, public=None):
         home_intro = localized.get("home", {}).get("intro") or t["intro"]
         columns = [
             f'<div><strong class="footer-brand">{h(brand)}</strong><p>{h(home_intro)}</p></div>',
-            f'<div><h2>{h(lt["categories"])}</h2><ul>' + "".join(
+            (f'<div><h2>{h(lt["categories"])}</h2><ul>' + "".join(
                 f'<li>{link(category_anchor(c), c["labels"][locale])}</li>' for c, _ in grouped(public_catalog) if c)
-            + '</ul></div>',
+             + '</ul></div>') if show_categories else "",
             f'<div><h2>{h(lt["quick_links"])}</h2><ul>' + "".join(
                 f'<li>{link(url(p), t.get(p, p))}</li>' for p in [*site["navigation"], "privacy"]) + '</ul></div>',
             f'<div><h2>{h(t["contact"])}</h2><ul>' + "".join(
@@ -592,7 +604,7 @@ def render(site_id, data, locale, route, args, *, public=None):
         if page == "home":
             head += seo.json_ld(seo.website(origin=origin, brand=brand, url=canonical, locale=locale))
         if page == "catalog" and public_catalog:
-            for category, members in grouped(public_catalog) if categories else [(None, public_catalog)]:
+            for category, members in grouped(public_catalog) if show_categories else [(None, public_catalog)]:
                 name = category["labels"][locale] if category else title
                 head += seo.json_ld(seo.item_list(name, [(product_name(x), origin + url("detail/" + x["id"]))
                                                          for x in members]))

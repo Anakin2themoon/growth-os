@@ -151,12 +151,16 @@ class Release:
         for row in data["catalog"]:
             if row["id"] not in approved:
                 continue
-            photo = next((p for p in row["media"] if p["path"] == approved[row["id"]]),None)
-            if (not photo or photo.get("provenance") != "licensed_reference"
+            # One approved path, or an ordered list of up to 4 (shown as a rotating carousel).
+            wanted = approved[row["id"]] if isinstance(approved[row["id"]], list) else [approved[row["id"]]]
+            photos = [next((p for p in row["media"] if p["path"] == path), None) for path in wanted]
+            if not 0 < len(photos) <= 4 or any(
+                    not photo or photo.get("provenance") != "licensed_reference"
                     or photo.get("actual_batch") is not False or not photo.get("author")
-                    or not portal.media_link(photo.get("source_url")) or not portal.media_link(photo.get("license_url"))):
+                    or not portal.media_link(photo.get("source_url")) or not portal.media_link(photo.get("license_url"))
+                    for photo in photos):
                 raise ValueError(f"Item lacks a licensed image: {row['id']}")
-            catalog.append(dict(id=row["id"],names=row["names"],kind=row["kind"],attributes={},media=[photo],featured=row["id"] in featured))
+            catalog.append(dict(id=row["id"],names=row["names"],kind=row["kind"],attributes={},media=photos,featured=row["id"] in featured))
         if len(catalog) != len(approved) or not catalog:
             raise ValueError("Catalog allowlist is invalid")
         site = data["site"]
@@ -164,11 +168,12 @@ class Release:
         if site["default_locale"] not in self.locales:
             raise ValueError("Default locale unavailable")
         self.site = manifest["package_id"]
-        paths = {row["media"][0]["path"] for row in catalog}
+        photos = [photo for row in catalog for photo in row["media"]]
+        paths = {photo["path"] for photo in photos}
         if config.get("unique_catalog_media"):
-            source_urls = {row["media"][0]["source_url"] for row in catalog}
+            source_urls = {photo["source_url"] for photo in photos}
             content_hashes = {hashlib.sha256(figures[name]).digest() for name in paths}
-            if len(paths) != len(catalog) or len(source_urls) != len(catalog) or len(content_hashes) != len(catalog):
+            if len(paths) != len(photos) or len(source_urls) != len(photos) or len(content_hashes) != len(photos):
                 raise ValueError("Catalog products must have distinct photos")
         documents, document_images = company_documents(path.parent,config.get("company_documents",[]),self.locales)
         self.figures = {name:figures[name] for name in paths}
@@ -198,6 +203,7 @@ class Release:
                         contact_reply_days=reply_days,
                         contact={k:v for k,v in site["contact"].items() if k in config["contact_channels"]})
         self.data = dict(site=settings,catalog=catalog,markets=data["markets"],pages=data["pages"],questions=[],company_documents=documents)
+        self.data["flat_catalog"] = bool(config.get("flat_catalog"))
         self.data["categories"] = catalog_categories(config.get("catalog_categories", []), self.locales,
                                                      [row["id"] for row in catalog])
         hs_codes = config.get("hs_codes", {})
