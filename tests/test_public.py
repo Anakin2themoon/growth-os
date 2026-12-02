@@ -215,13 +215,20 @@ class PublicTests(unittest.TestCase):
             procurement_process({"heading": {"en": "Process"}, "steps": [step("a"), step("b")]}, loc)
         self.assertIsNone(procurement_process(None, loc))
         self.release.data["process"] = procurement_process(
-            {"heading": both("Export process", "出口流程"), "steps": [step("a"), step("b")]}, loc)
+            {"heading": both("Export process", "出口流程"), "steps": [step("a"), step("b")],
+             "flows": [{"id": "goods", "label": both("Goods", "货物流"),
+                        "nodes": [both("Orchard", "果园"), both("Border", "口岸")]}]}, loc)
         home = self.call("GET", "/en/home")[2]
         self.assertIn('<ol class="process-strip"><li><span>1</span>Inquiry a</li>', home)
         self.assertIn('href="/en/about#process"', home)
         self.release.pages = self.release.pages | {"about"}
         about = self.call("GET", "/zh/about")[2]
         self.assertIn('<section class="process" id="process"><div class="section-title"><h2>出口流程</h2>', about)
+        self.assertIn('<div class="flow" id="flow-goods"><h3>货物流</h3><ol class="flow-chain">'
+                      '<li><span>果园</span></li><li><span>口岸</span></li></ol></div>', about)
+        with self.assertRaises(ValueError):
+            procurement_process({"heading": both("P", "流程"), "steps": [step("a"), step("b")],
+                                 "flows": [{"id": "g", "label": both("G", "货"), "nodes": [both("x", "x")]}]}, loc)
         self.assertIn("<dt>核心任务</dt><dd>收集需求</dd><dt>主要产出</dt><dd>询价记录</dd>", about)
 
     def test_published_answer_requires_approved_routes_and_safe_sources(self):

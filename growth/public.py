@@ -98,9 +98,17 @@ def procurement_process(entry, locales):
             or not all(text(step.get("name"), 80) and text(step.get("task"), 240) and text(step.get("output"), 240)
                        for step in steps):
         raise ValueError("Invalid procurement process step")
+    flows = entry.get("flows", [])
+    if not isinstance(flows, list) or len(flows) > 6 or not all(
+            isinstance(f, dict) and isinstance(f.get("id"), str) and re.fullmatch(r"[a-z][a-z0-9-]{0,39}", f["id"])
+            and text(f.get("label"), 60) and isinstance(f.get("nodes"), list) and 1 < len(f["nodes"]) <= 12
+            and all(text(node, 80) for node in f["nodes"]) for f in flows) \
+            or len({f["id"] for f in flows}) != len(flows):
+        raise ValueError("Invalid procurement process flow")
     pick = lambda labels: {locale: labels[locale] for locale in locales}
     return dict(heading=pick(entry["heading"]), steps=[
-        dict(id=s["id"], name=pick(s["name"]), task=pick(s["task"]), output=pick(s["output"])) for s in steps])
+        dict(id=s["id"], name=pick(s["name"]), task=pick(s["task"]), output=pick(s["output"])) for s in steps],
+        flows=[dict(id=f["id"], label=pick(f["label"]), nodes=[pick(n) for n in f["nodes"]]) for f in flows])
 
 
 class Release:

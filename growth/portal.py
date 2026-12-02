@@ -423,7 +423,12 @@ def render(site_id, data, locale, route, args, *, public=None):
             f'<dt>{h(lt["process_task"])}</dt><dd>{h(s["task"][locale])}</dd>'
             f'<dt>{h(lt["process_output"])}</dt><dd>{h(s["output"][locale])}</dd></dl></div></li>'
             for n, s in enumerate(steps, 1))
-        return f'<section class="process" id="process">{heading}<ol class="process-steps">{rows}</ol></section>'
+        flows = "".join(
+            f'<div class="flow" id="flow-{h(f["id"])}"><h3>{h(f["label"][locale])}</h3><ol class="flow-chain">'
+            + "".join(f'<li><span>{h(node[locale])}</span></li>' for node in f["nodes"]) + '</ol></div>'
+            for f in data["process"].get("flows", []))
+        flows = f'<div class="process-flows">{flows}</div>' if flows else ""
+        return f'<section class="process" id="process">{heading}{flows}<ol class="process-steps">{rows}</ol></section>'
 
     body += "".join((home_extras() + process(False) if name == "market_grid" and page == "home" else "")
                     + components[name]()
