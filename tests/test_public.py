@@ -254,7 +254,7 @@ class PublicTests(unittest.TestCase):
             "guide": "guide/export-process"}}, loc)
         self.release.pages = self.release.pages | {"about"}
         about = self.call("GET", "/zh/about")[2]
-        self.assertIn('<section class="responsibilities" id="responsibilities">', about)
+        self.assertIn('<section class="process-table responsibilities" id="responsibilities">', about)
         self.assertIn('<thead><tr><th scope="col">事项</th><th scope="col">卖方</th><th scope="col">买方</th></tr></thead>', about)
         self.assertIn('<tr id="duty-a"><th scope="row">出口清关</th><td>负责</td><td>不负责</td></tr>', about)
         self.assertNotIn("responsibilities", self.call("GET", "/en/contact")[2])
@@ -262,6 +262,22 @@ class PublicTests(unittest.TestCase):
         self.release.page_paths = lambda locale: []
         text = seo.llms_txt(self.release, "https://example.invalid")
         self.assertIn("- Export clearance a: Seller: Handles; Buyer: Not involved", text)
+        # A guide-only table (about=False) with a note: shown on its guides, not on about.
+        self.release.data["process"] = procurement_process(base | {"costs": {
+            "heading": both("Quote costs", "报价成本"), "columns": cols, "rows": [row("a"), row("b")],
+            "guides": ["guide/export-process", "guide/quoting"], "about": False,
+            "note": both("State the currency.", "写明币种。")}}, loc)
+        self.assertNotIn('id="costs"', self.call("GET", "/zh/about")[2])
+        from growth import portal
+        self.release.data.setdefault("search", {}).setdefault("en", {})["guide/quoting"] = {
+            "title": "Quoting", "heading": "Quoting", "description": "How quotes work.", "sections": [], "links": []}
+        guide = portal.render("generic-demo", self.release.data, "en", "guide/quoting", {},
+                              public=dict(origin="https://example.invalid", indexable=False, login_ready=False))
+        self.assertIn('<tr id="cost-a"><th scope="row">Export clearance a</th>', guide)
+        self.assertIn('<p class="table-note">State the currency.</p>', guide)
+        text = seo.llms_txt(self.release, "https://example.invalid")
+        self.assertIn("Table: https://example.invalid/en/guide/export-process#costs", text)
+        self.assertIn("State the currency.", text)
 
     def test_contact_links_ping_only_when_click_tracking(self):
         from growth import portal

@@ -107,21 +107,33 @@ def procurement_process(entry, locales):
             or len({f["id"] for f in flows}) != len(flows):
         raise ValueError("Invalid procurement process flow")
     pick = lambda labels: {locale: labels[locale] for locale in locales}
-    duties = entry.get("responsibilities")
-    if duties is not None:
-        columns, rows = (duties.get("columns"), duties.get("rows")) if isinstance(duties, dict) else (None, None)
-        if not text(duties.get("heading") if isinstance(duties, dict) else None, 100)                 or not isinstance(columns, list) or not 2 < len(columns) <= 5 or not all(text(c, 40) for c in columns)                 or not isinstance(rows, list) or not 1 < len(rows) <= 20 or not all(
-                    isinstance(r, dict) and isinstance(r.get("id"), str) and re.fullmatch(r"[a-z][a-z0-9-]{0,39}", r["id"])
-                    and isinstance(r.get("cells"), list) and len(r["cells"]) == len(columns)
-                    and all(text(c, 240) for c in r["cells"]) for r in rows)                 or len({r["id"] for r in rows}) != len(rows)                 or (duties.get("guide") is not None and not (isinstance(duties["guide"], str) and GUIDE.fullmatch(duties["guide"]))):
-            raise ValueError("Invalid responsibility matrix")
-        duties = dict(heading=pick(duties["heading"]), columns=[pick(c) for c in columns],
-                      rows=[dict(id=r["id"], cells=[pick(c) for c in r["cells"]]) for r in rows],
-                      **({"guide": duties["guide"]} if duties.get("guide") else {}))
-    return dict(heading=pick(entry["heading"]), responsibilities=duties, steps=[
+    tables = {key: process_table(entry[key], text, pick) for key in seo.PROCESS_TABLES if entry.get(key) is not None}
+    return dict(heading=pick(entry["heading"]), **tables, steps=[
         dict(id=s["id"], name=pick(s["name"]), task=pick(s["task"]), output=pick(s["output"]),
              **({"related": s["related"]} if s.get("related") else {})) for s in steps],
         flows=[dict(id=f["id"], label=pick(f["label"]), nodes=[pick(n) for n in f["nodes"]]) for f in flows])
+
+
+def process_table(table, text, pick):
+    """{heading, columns[3-5], rows[{id, cells}], guides[], about=True, note?} with every label localized."""
+    if not isinstance(table, dict):
+        raise ValueError("Invalid process table")
+    columns, rows = table.get("columns"), table.get("rows")
+    guides = table.get("guides", [table["guide"]] if table.get("guide") else [])
+    row_ok = lambda r: (isinstance(r, dict) and isinstance(r.get("id"), str)
+                        and re.fullmatch(r"[a-z][a-z0-9-]{0,39}", r["id"]) and isinstance(r.get("cells"), list)
+                        and len(r["cells"]) == len(columns) and all(text(c, 240) for c in r["cells"]))
+    if not text(table.get("heading"), 100) or not isinstance(columns, list) or not 2 < len(columns) <= 5 \
+            or not all(text(c, 40) for c in columns) or not isinstance(rows, list) or not 1 < len(rows) <= 20 \
+            or not all(row_ok(r) for r in rows) or len({r["id"] for r in rows}) != len(rows) \
+            or not isinstance(guides, list) or not all(isinstance(g, str) and GUIDE.fullmatch(g) for g in guides) \
+            or not isinstance(table.get("about", True), bool) \
+            or (table.get("note") is not None and not text(table["note"], 600)):
+        raise ValueError("Invalid process table")
+    return dict(heading=pick(table["heading"]), columns=[pick(c) for c in columns],
+                rows=[dict(id=r["id"], cells=[pick(c) for c in r["cells"]]) for r in rows],
+                guides=list(guides), about=table.get("about", True),
+                **({"note": pick(table["note"])} if table.get("note") else {}))
 
 
 class Release:

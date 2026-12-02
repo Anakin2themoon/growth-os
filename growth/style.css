@@ -465,9 +465,10 @@ summary { cursor: pointer; }
 .detail dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
 .step-guide { margin: 6px 0 0; }
 
-.responsibilities { margin: 28px 0; }
+.process-table { margin: 28px 0; }
 .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-.responsibilities table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: .9rem; }
-.responsibilities th, .responsibilities td { border: 1px solid #dfe3ea; padding: 8px 10px; text-align: start; vertical-align: top; }
-.responsibilities thead th { background: #f3f6fa; }
-.responsibilities tbody th { font-weight: 600; width: 18%; }
+.process-table table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: .9rem; }
+.process-table th, .process-table td { border: 1px solid #dfe3ea; padding: 8px 10px; text-align: start; vertical-align: top; }
+.process-table thead th { background: #f3f6fa; }
+.process-table tbody th { font-weight: 600; width: 18%; }
+.table-note { font-size: .88rem; color: #4a5565; margin-top: 10px; }

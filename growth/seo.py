@@ -12,6 +12,9 @@ from PIL import Image, ImageDraw, ImageFont
 
 from .search_content import eligible
 
+# Reference tables shown with the buying process: key -> row anchor prefix.
+PROCESS_TABLES = {"responsibilities": "duty", "costs": "cost"}
+
 # Open Graph wants language_TERRITORY. Unknown locales fall back to the bare code.
 OG_LOCALE = {
     "en": "en_US", "zh": "zh_CN", "ru": "ru_RU", "ar": "ar_AR", "hy": "hy_AM",
@@ -224,12 +227,18 @@ def llms_txt(release, origin):
                   for n, s in enumerate(process["steps"], 1)]
         for flow in process.get("flows", []):
             lines += ["", f"{flow['label'][lang]}: " + " → ".join(node[lang] for node in flow["nodes"])]
-        duties = process.get("responsibilities")
-        if duties:
-            columns = [c[lang] for c in duties["columns"]]
-            lines += ["", f"### {duties['heading'][lang]}", f"Table: {origin}/{lang}/about#responsibilities", ""]
-            lines += [f"- {r['cells'][0][lang]}: " + "; ".join(f"{columns[i]}: {c[lang]}" for i, c in enumerate(r["cells"][1:], 1))
-                      for r in duties["rows"]]
+        for key in PROCESS_TABLES:
+            table = process.get(key)
+            if not table:
+                continue
+            columns = [c[lang] for c in table["columns"]]
+            page = "about" if table["about"] else (table["guides"] or ["about"])[0]
+            lines += ["", f"### {table['heading'][lang]}", f"Table: {origin}/{lang}/{page}#{key}", ""]
+            lines += [f"- {r['cells'][0][lang]}: " + "; ".join(f"{columns[i]}: {c[lang]}"
+                                                              for i, c in enumerate(r["cells"][1:], 1))
+                      for r in table["rows"]]
+            if table.get("note"):
+                lines += ["", table["note"][lang]]
         lines.append("")
     for locale in release.locales:
         paths = [p for p in release.page_paths(locale) if eligible(data, locale, p)]

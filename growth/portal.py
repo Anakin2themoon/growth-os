@@ -453,19 +453,23 @@ def render(site_id, data, locale, route, args, *, public=None):
         flows = f'<div class="process-flows">{flows}</div>' if flows else ""
         return f'<section class="process" id="process">{heading}{flows}<ol class="process-steps">{rows}</ol></section>'
 
-    def responsibilities():
-        """Seller / buyer / authority split as a real table (answer engines lift table rows verbatim)."""
-        duties = (data.get("process") or {}).get("responsibilities")
-        if public is None or not duties or (page != "about" and route != duties.get("guide")):
-            return ""
-        head = "".join(f'<th scope="col">{h(c[locale])}</th>' for c in duties["columns"])
-        rows = "".join(
-            f'<tr id="duty-{h(r["id"])}"><th scope="row">{h(r["cells"][0][locale])}</th>'
-            + "".join(f'<td>{h(c[locale])}</td>' for c in r["cells"][1:]) + '</tr>'
-            for r in duties["rows"])
-        return (f'<section class="responsibilities" id="responsibilities"><div class="section-title">'
-                f'<h2>{h(duties["heading"][locale])}</h2></div><div class="table-scroll"><table>'
-                f'<thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table></div></section>')
+    def process_tables():
+        """Reference tables (responsibilities, costs) as real tables: answer engines lift rows verbatim."""
+        html = ""
+        for key, prefix in seo.PROCESS_TABLES.items():
+            table = (data.get("process") or {}).get(key)
+            if public is None or not table or not ((page == "about" and table["about"]) or route in table["guides"]):
+                continue
+            head = "".join(f'<th scope="col">{h(c[locale])}</th>' for c in table["columns"])
+            rows = "".join(
+                f'<tr id="{prefix}-{h(r["id"])}"><th scope="row">{h(r["cells"][0][locale])}</th>'
+                + "".join(f'<td>{h(c[locale])}</td>' for c in r["cells"][1:]) + '</tr>'
+                for r in table["rows"])
+            note = f'<p class="table-note">{h(table["note"][locale])}</p>' if table.get("note") else ""
+            html += (f'<section class="process-table {key}" id="{key}"><div class="section-title">'
+                     f'<h2>{h(table["heading"][locale])}</h2></div><div class="table-scroll"><table>'
+                     f'<thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table></div>{note}</section>')
+        return html
 
     body += "".join((home_extras() + process(False) if name == "market_grid" and page == "home" else "")
                     + components[name]()
@@ -473,7 +477,7 @@ def render(site_id, data, locale, route, args, *, public=None):
     if page == "about":
         body += process(True)
     if page in {"about", "guide"}:
-        body += responsibilities()
+        body += process_tables()
     if page == "guide":
         body += process_backlink()
     body += documents()
