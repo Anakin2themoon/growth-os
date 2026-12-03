@@ -36,7 +36,7 @@ def check_attributes(fields, values):
             raise ValueError(f"字段类型不符：{key}")
 
 
-def read_package(raw):
+def read_package(raw, *, normalize_assets=True):
     if len(raw) > 24 * 1024**2:
         raise ValueError("压缩包超过 24 MiB")
     validate(io.BytesIO(raw))
@@ -75,6 +75,10 @@ def read_package(raw):
                     with Image.open(io.BytesIO(archive.read(path)), formats=["WEBP", "JPEG", "PNG"]) as image:
                         if image.width * image.height > MAX_IMAGE_PIXELS or getattr(image, "n_frames", 1) != 1:
                             raise ValueError("图片像素超限或含多帧")
+                        if not normalize_assets:
+                            image.load()
+                            figures[path] = b""
+                            continue
                         image = ImageOps.exif_transpose(image).convert("RGB")
                         image.thumbnail((1440, 1440))
                         buffer = io.BytesIO()

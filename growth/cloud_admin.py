@@ -9,7 +9,9 @@ from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
+
+from jsonschema import ValidationError
 
 from .server import Handler, PreviewServer, TENANT
 from .store import Store
@@ -34,7 +36,7 @@ class CloudAdminHandler(Handler):
     def get_page(self):
         if self.path == BOOT:
             return self.reply(200, self.server.boot_id, "text/plain; charset=utf-8",
-                              **{"X-Growth-Staged-Body": "3"})
+                              **{"X-Growth-Staged-Body": "4"})
         if self.path == APPLY:
             target = self.headers.get("X-Growth-Target")
             if target not in STAGED_TARGETS or not self.headers.get(UPLOAD_HEADER):
@@ -42,7 +44,7 @@ class CloudAdminHandler(Handler):
             self.path = target
             try:
                 return self.post_page()
-            except (ValueError, OSError) as error:
+            except (ValueError, TypeError, KeyError, AttributeError, OSError, ValidationError, BadZipFile) as error:
                 return self.json(422, {"error": str(error)})
         if self.path == STATE:
             with TemporaryDirectory() as folder:

@@ -221,7 +221,7 @@ class Handler(BaseHTTPRequestHandler):
             require(self.headers.get_content_type() == "application/zip", "需要 ZIP 压缩包")
             raw = self.read_body(24*1024**2)
             if route[-1] == "inspect":
-                manifest, data, figures, digest = read_package(raw)
+                manifest, data, figures, digest = read_package(raw, normalize_assets=False)
                 return self.json(200,{"package":manifest["package_id"],"version":manifest["version"],"digest":digest,
                                       "records":len(data["catalog"]),"languages":len(data["site"]["locales"]),
                                       "assets":len(figures),"status":"draft_only"})

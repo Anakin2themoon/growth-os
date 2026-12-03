@@ -1,3 +1,4 @@
+import hashlib
 import json
 import sqlite3
 from contextlib import contextmanager
@@ -33,6 +34,11 @@ class Store:
             conn.close()
 
     def import_package(self, tenant, raw):
+        digest = hashlib.sha256(raw).hexdigest()
+        with self.connection() as conn:
+            known = conn.execute("SELECT id FROM sites WHERE tenant=? AND digest=?", (tenant, digest)).fetchone()
+        if known:
+            return known["id"]
         manifest, data, figures, digest = read_package(raw)
         package, version = manifest["package_id"], manifest["version"]
         with self.connection() as conn:

@@ -96,8 +96,11 @@ export class Operations extends DurableObject {
     const target = new URL(origin);
     target.pathname = typeof path === "string" ? path : path.pathname;
     if (typeof path !== "string") target.search = path.search;
+    const timeout = path === bootPath ? 1500 : path === "/_growth/apply" ? 110000
+      : init.method === "POST" ? 25000 : 10000;
     const request = new Request(target, {
-      ...init, body: init.body == null ? undefined : new Uint8Array(init.body), headers, redirect: "manual", signal: AbortSignal.timeout(path === bootPath ? 1500 : (init.method === "POST" ? 25000 : 10000)),
+      ...init, body: init.body == null ? undefined : new Uint8Array(init.body),
+      headers, redirect: "manual", signal: AbortSignal.timeout(timeout),
     });
     return this.ctx.container.getTcpPort(8080).fetch(request);
   }
