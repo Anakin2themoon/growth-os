@@ -339,7 +339,11 @@ def render(site_id, data, locale, route, args, *, public=None):
             target = safe_contact(channel, config)
             if target:
                 label = config.get("address", names.get(channel,channel)) if channel == "email" else names.get(channel,channel)
+                if channel == "telegram" and config.get("username"):
+                    label = f"{label} {config['username']}"
                 links.append(channel_link(channel,target,label,"chip"))
+            elif channel == "whatsapp" and config.get("enabled") and config.get("username"):
+                links.append(f'<span>WhatsApp {h(config["username"])}</span>')
         channels = '<div class="markets">' + "".join(links) + '</div>'
         if not contact_only or page != "contact":
             return channels

@@ -1,12 +1,14 @@
 """Private container entry point for the Cloudflare-hosted operations console."""
 import argparse
 import hmac
+import json
 import os
 import sqlite3
 from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
+from zipfile import ZipFile
 
 from .server import Handler, PreviewServer, TENANT
 from .store import Store
@@ -51,7 +53,17 @@ class CloudAdminHandler(Handler):
                         source.backup(target)
             except sqlite3.DatabaseError:
                 return self.json(422, {"error": "Invalid operations database checkpoint"})
-        return self.reply(204)
+        seed_imported = False
+        if self.server.seed:
+            with self.server.seed.open("rb") as archive, ZipFile(archive) as zipped:
+                manifest = json.loads(zipped.read("manifest.json"))
+            with self.server.store.connection() as db:
+                exists = db.execute("SELECT 1 FROM sites WHERE tenant=? AND package=? AND version=?",
+                                    (TENANT, manifest["package_id"], manifest["version"])).fetchone()
+            if not exists:
+                self.server.store.import_package(TENANT, self.server.seed.read_bytes())
+                seed_imported = True
+        return self.reply(204, **{"X-Growth-Seed-Imported": "1" if seed_imported else "0"})
 
 
 def main():
@@ -68,6 +80,7 @@ def main():
         store.import_package(TENANT, args.seed.read_bytes())
     with PreviewServer(("0.0.0.0", args.port), CloudAdminHandler) as server:
         server.store = store
+        server.seed = args.seed
         server.origin_key = key
         server.boot_id = uuid4().hex
         server.token = hmac.digest(key.encode(), b"growth-ops-form", "sha256").hex()

@@ -4,6 +4,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && useradd --create-home operations
 COPY growth growth
 COPY schemas schemas
+COPY tools tools
 COPY seed.zip seed.zip
 USER operations
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1

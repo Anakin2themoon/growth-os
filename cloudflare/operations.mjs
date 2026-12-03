@@ -1,3 +1,4 @@
+import { passwordIdentity } from "./admin.mjs";
 import { DurableObject } from "cloudflare:workers";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
@@ -35,7 +36,15 @@ async function authenticated(request, env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.origin !== env.OPS_ORIGIN || !(await authenticated(request, env))) {
+    if (url.origin !== env.OPS_ORIGIN || !env.ORIGIN_KEY) {
+      return new Response("Forbidden", { status: 403, headers: privateHeaders });
+    }
+    if (env.OPS_AUTH === "password") {
+      if (!(await passwordIdentity(request, env))) {
+        return new Response("Authentication required", { status: 401,
+          headers: { ...privateHeaders, "WWW-Authenticate": 'Basic realm="Growth OS Operations", charset="UTF-8"' } });
+      }
+    } else if (!(await authenticated(request, env))) {
       return new Response("Forbidden", { status: 403, headers: privateHeaders });
     }
     if (!["", "admin", "preview", "media", "api", "style.css", "import.js"].includes(url.pathname.split("/")[1])) {
@@ -76,12 +85,15 @@ export class Operations extends DurableObject {
   containerFetch(path, init = {}) {
     const headers = new Headers(init.headers);
     headers.set(secretHeader, this.env.ORIGIN_KEY);
-    if (init.method === "POST") headers.set("Origin", origin);
+    if (init.method === "POST") {
+      headers.set("Origin", origin);
+      headers.set("Content-Length", String(init.body.byteLength));
+    }
     const target = new URL(origin);
-    target.pathname = path.pathname ?? path;
-    target.search = path.search ?? "";
+    target.pathname = typeof path === "string" ? path : path.pathname;
+    if (typeof path !== "string") target.search = path.search;
     return this.ctx.container.getTcpPort(8080).fetch(target, {
-      ...init, headers, redirect: "manual", signal: AbortSignal.timeout(30000),
+      ...init, headers, redirect: "manual", signal: AbortSignal.timeout(60000),
     });
   }
 
@@ -94,7 +106,7 @@ export class Operations extends DurableObject {
       await container.setInactivityTimeout(120000);
       this.loadedBoot = null;
     }
-    for (let attempt = 0; attempt < 30; attempt++) {
+    for (let attempt = 0; attempt < 65; attempt++) {
       try {
         const boot = await this.containerFetch(bootPath);
         if (boot.ok) return boot.text();
@@ -117,6 +129,7 @@ export class Operations extends DurableObject {
       method: "POST", body: await new Blob(chunks).arrayBuffer(),
     });
     if (!response.ok) throw new Error("Database restore failed");
+    if (response.headers.get("X-Growth-Seed-Imported") === "1") await this.saveCheckpoint();
   }
 
   async saveCheckpoint() {
@@ -151,14 +164,17 @@ export class Operations extends DurableObject {
         method: request.method, headers,
         body: request.method === "POST" ? await request.arrayBuffer() : undefined,
       });
-      if (request.method === "POST") {
+      const mutating = request.method === "POST" && url.pathname !== "/api/import/inspect";
+      const body = mutating ? await response.arrayBuffer() : response.body;
+      if (mutating) {
         if (response.ok || response.status === 303) await this.saveCheckpoint();
         else this.loadedBoot = null;
       }
       const outward = new Headers(response.headers);
       for (const [name, value] of Object.entries(privateHeaders)) outward.set(name, value);
-      return new Response(response.body, { status: response.status, headers: outward });
-    } catch {
+      return new Response(response.status === 204 ? null : body, { status: response.status, headers: outward });
+    } catch (error) {
+      console.error("Operations request failed", error);
       this.loadedBoot = null;
       return new Response("Operations service unavailable. Retry later.", { status: 503, headers: privateHeaders });
     }
