@@ -174,6 +174,8 @@ class Handler(BaseHTTPRequestHandler):
         if area == "admin":
             site_id = route[1] if len(route)>1 else ""
             tab = route[2] if len(route)>2 else "overview"
+            if len(route) > 3 or tab not in admin.TABS:
+                raise LookupError()
             return self.reply(200,admin.dashboard(store,TENANT,site_id,tab,args.get("notice"),self.server.token))
         if area in {"preview","media"} and len(route)>=3:
             site_id = route[1]

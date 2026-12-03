@@ -11,8 +11,11 @@ async function send(mode, bytes, expected) {
     headers: {"Content-Type": "application/zip", "X-Package-Digest": expected || ""},
     body: bytes
   });
+  if (!response.headers.get("Content-Type")?.includes("application/json")) {
+    throw new Error(`后台暂未完成请求（HTTP ${response.status}），请稍后重试。`);
+  }
   const body = await response.json();
-  if (!response.ok) throw new Error(body.error);
+  if (!response.ok) throw new Error(body.error || `请求失败（HTTP ${response.status}）`);
   return body;
 }
 form.addEventListener("submit", async event => {

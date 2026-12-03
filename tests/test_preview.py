@@ -4,6 +4,7 @@ import tempfile
 import unittest
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 
 from growth.packages import read_package
@@ -53,7 +54,7 @@ class PreviewTests(unittest.TestCase):
         backup = self.path / "backup.sqlite3"
         self.assertEqual(self.store.backup(backup),"ok")
         self.assertEqual(Store(backup).records("one",site,"inquiries")[0]["company"],"fixture")
-        with sqlite3.connect(backup) as connection:
+        with closing(sqlite3.connect(backup)) as connection:
             self.assertFalse(connection.execute("PRAGMA foreign_key_check").fetchall())
 
 
