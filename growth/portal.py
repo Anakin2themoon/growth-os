@@ -332,19 +332,25 @@ def render(site_id, data, locale, route, args, *, public=None):
             return f'<div class="section-head"><h2>{h(t["markets"])}</h2>{link(url("markets"),t["markets"],"small-link")}</div>' + '<div class="markets">' + "".join(link(url("market/"+x["country_code"]),country_name(x),"chip") for x in public_markets[:8]) + '</div>'
         return f'<p>{h(t["market_body"])}</p><div class="markets">' + "".join(link(url("market/"+x["country_code"]),country_name(x),"chip") for x in public_markets) + '</div>'
 
-    def contact():
-        names = {"whatsapp":"WhatsApp","telegram":"Telegram","email":t["email"]}
-        links = []
+    def contact_channels(cls=""):
+        names = {"whatsapp": "WhatsApp", "telegram": "Telegram", "email": t["email"]}
+        entries = []
         for channel, config in site["contact"].items():
             target = safe_contact(channel, config)
+            label = names.get(channel, channel)
             if target:
-                label = config.get("address", names.get(channel,channel)) if channel == "email" else names.get(channel,channel)
-                if channel == "telegram" and config.get("username"):
+                if channel == "email":
+                    label = config["address"]
+                elif config.get("username"):
                     label = f"{label} {config['username']}"
-                links.append(channel_link(channel,target,label,"chip"))
+                entries.append(channel_link(channel, target, label, cls))
             elif channel == "whatsapp" and config.get("enabled") and config.get("username"):
-                links.append(f'<span>WhatsApp {h(config["username"])}</span>')
-        channels = '<div class="markets">' + "".join(links) + '</div>'
+                username = h(config["username"])
+                entries.append(f'<span class="{h(cls)}">WhatsApp <bdi>{username}</bdi></span>')
+        return entries
+
+    def contact():
+        channels = '<div class="markets">' + "".join(contact_channels("chip")) + '</div>'
         if not contact_only or page != "contact":
             return channels
         selected = []
@@ -524,14 +530,12 @@ def render(site_id, data, locale, route, args, *, public=None):
         path = f"{prefix}/{key}/{localized_route}"
         local_links.append(f'<a lang="{h(key)}"{current} href="{h(path)}">{h(LABELS[key])}</a>')
     footer = f'<footer><strong>{h(brand)}</strong><div>{link(url("privacy"),t["privacy"])} {link(url("contact"),t["contact"])}</div></footer>'
-    channel_names = {"whatsapp": "WhatsApp", "telegram": "Telegram"}
-    channels = [(kind, safe_contact(kind, config), config.get("address") if kind == "email" else channel_names.get(kind, kind))
-                for kind, config in site["contact"].items()]
-    channels = [(kind, target, label) for kind, target, label in channels if target]
-    topbar = ""
+    channels = contact_channels()
+    topbar = (
+        '<div class="topbar"><div>' + "".join(channels) + '</div></div>'
+        if public is not None and channels else ""
+    )
     if public is not None and categories:
-        if channels:
-            topbar = '<div class="topbar"><div>' + "".join(channel_link(kind, target, label) for kind, target, label in channels) + '</div></div>'
         home_intro = localized.get("home", {}).get("intro") or t["intro"]
         columns = [
             f'<div><strong class="footer-brand">{h(brand)}</strong><p>{h(home_intro)}</p></div>',
@@ -541,7 +545,7 @@ def render(site_id, data, locale, route, args, *, public=None):
             f'<div><h2>{h(lt["quick_links"])}</h2><ul>' + "".join(
                 f'<li>{link(url(p), t.get(p, p))}</li>' for p in [*site["navigation"], "privacy"]) + '</ul></div>',
             f'<div><h2>{h(t["contact"])}</h2><ul>' + "".join(
-                f'<li>{channel_link(kind, target, label)}</li>' for kind, target, label in channels) + '</ul></div>',
+                f'<li>{entry}</li>' for entry in channels) + '</ul></div>',
         ]
         footer = f'<footer class="site-footer"><div class="footer-columns">{"".join(columns)}</div></footer>'
     banner = f'<div class="preview">{h(t["preview"])}</div>' if public is None else ""
