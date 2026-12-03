@@ -63,7 +63,11 @@ export default {
     if (request.method !== "GET" && request.method !== "POST") {
       return new Response("Method not allowed", { status: 405, headers: privateHeaders });
     }
-    return env.OPERATIONS.getByName("operations").fetch(request);
+    const backend = env.OPERATIONS.getByName(env.OPS_STORAGE_NAME || "operations");
+    if (request.method === "GET") return backend.fetch(request);
+    return backend.fetch(new Request(request.url, {
+      method: "POST", headers: request.headers, body: await request.arrayBuffer(),
+    }));
   },
 };
 
@@ -92,9 +96,10 @@ export class Operations extends DurableObject {
     const target = new URL(origin);
     target.pathname = typeof path === "string" ? path : path.pathname;
     if (typeof path !== "string") target.search = path.search;
-    return this.ctx.container.getTcpPort(8080).fetch(target, {
-      ...init, headers, redirect: "manual", signal: AbortSignal.timeout(60000),
+    const request = new Request(target, {
+      ...init, headers, redirect: "manual", signal: AbortSignal.timeout(path === bootPath ? 1500 : 60000),
     });
+    return this.ctx.container.getTcpPort(8080).fetch(request);
   }
 
   async ready() {
