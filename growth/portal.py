@@ -192,7 +192,7 @@ def render(site_id, data, locale, route, args, *, public=None):
                 f'<img src="/media/{site_id}/{quote(p["path"], safe="/")}" alt="{h(alt) if i == 0 else ""}" '
                 f'width="720" height="480"{" loading=\"lazy\"" if i else ""} style="--i:{i}">'
                 for i, p in enumerate(photos))
-            return f'<figure class="carousel carousel-{len(photos)}">{image_link(f"<div class=slides>{slides}</div>")}{description}</figure>'
+            return f'<figure class="carousel carousel-{len(photos)}"><div class="slides">{image_link(slides)}</div>{description}</figure>'
         return f'<div class="placeholder"><span>{h(t["image"])}</span></div>'
 
     def cards(items):
