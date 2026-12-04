@@ -47,6 +47,11 @@ REFERENCE_ALT = {
     "en": "Reference photo", "zh": "参考图片", "ru": "Справочное фото",
     "ar": "صورة مرجعية", "hy": "Տեղեկատու լուսանկար",
 }
+CREDIT_LABEL = {
+    "zh": "图片来源", "en": "Photo credits", "ru": "Авторы фото", "ar": "مصادر الصور",
+    "hy": "Լուսանկարների աղբյուրներ", "kk": "Фото дереккөзі", "uz": "Surat manbalari",
+    "vi": "Nguồn ảnh", "th": "ที่มาของภาพ", "id": "Sumber foto", "ms": "Sumber foto",
+}
 IMAGE_EDIT = {
     "en": "WebP, display crop", "zh": "WebP 转码，展示裁切", "ru": "WebP, кадрирование",
     "ar": "WebP، اقتصاص للعرض", "hy": "WebP, ցուցադրման կտրում",
@@ -176,8 +181,8 @@ def render(site_id, data, locale, route, args, *, public=None):
                     source, license_url = media_link(p.get("source_url")), media_link(p.get("license_url"))
                     if p.get("author") and p.get("license") and source and license_url:
                         credits.append(f'{link(source, p["author"])} ({link(license_url, p["license"])})')
-                caption = (f'<span class="photo-credit">{" · ".join(credits)} · '
-                           f'{h(IMAGE_EDIT.get(locale, IMAGE_EDIT["en"]))}</span>') if credits else ""
+                caption = (f'<details class="photo-credit"><summary>{h(CREDIT_LABEL.get(locale, CREDIT_LABEL["en"]))}</summary>'
+                           f'{" · ".join(credits)} · {h(IMAGE_EDIT.get(locale, IMAGE_EDIT["en"]))}</details>') if credits else ""
             description = f'<figcaption>{caption}</figcaption>' if caption else ""
             def image_link(image):
                 if detail_link:

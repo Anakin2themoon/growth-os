@@ -191,6 +191,7 @@ img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit
 figcaption, .placeholder { color: var(--muted); background: #edf0ec; font-size: .78rem; }
 figcaption { padding: 4px 8px; }
 .photo-credit { display: block; overflow-wrap: anywhere; font-size: .73rem; }
+.photo-credit summary { cursor: pointer; width: fit-content; padding-block: .2rem; }
 .photo-credit a { text-decoration: underline; text-underline-offset: 2px; }
 .placeholder {
   width: 100%;
