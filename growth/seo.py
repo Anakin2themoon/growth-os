@@ -49,9 +49,13 @@ AI_BOTS = (
 )
 AI_REFERRERS = {
     "chatgpt.com": "ChatGPT", "chat.openai.com": "ChatGPT", "gemini.google.com": "Gemini",
-    "alice.yandex.ru": "Alice", "ya.ru": "Yandex", "yandex.ru": "Yandex", "yandex.kz": "Yandex",
-    "yandex.com": "Yandex", "perplexity.ai": "Perplexity", "copilot.microsoft.com": "Copilot",
-    "bing.com": "Bing", "google.com": "Google", "claude.ai": "Claude",
+    "alice.yandex.ru": "Alice", "perplexity.ai": "Perplexity", "copilot.microsoft.com": "Copilot",
+    "claude.ai": "Claude",
+}
+
+SEARCH_REFERRERS = {
+    "ya.ru": "Yandex", "yandex.ru": "Yandex", "yandex.kz": "Yandex", "yandex.com": "Yandex",
+    "bing.com": "Bing", "google.com": "Google",
 }
 
 

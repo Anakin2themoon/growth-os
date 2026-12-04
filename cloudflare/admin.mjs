@@ -133,10 +133,11 @@ const day = (ts) => esc(String(ts || "").replace("T", " ").slice(0, 16));
 
 export async function dashboard(env, config, email, notice = "") {
   if (!env.TRAFFIC) return page(503, "<p>D1 binding TRAFFIC is not configured.</p>");
-  const [engines, daily, referrals, clickChannels, clickPages, clickLocales, checks, lastCheck, audits, deploys, totals, tracking] = await Promise.all([
+  const classified = "(SELECT CASE WHEN kind='referral' AND label IN ('Google','Bing','Yandex') THEN 'search' ELSE kind END AS kind,label,ts,path FROM hits)";
+  const [engines, daily, referrals, clickChannels, clickPages, clickLocales, checks, lastCheck, audits, deploys, totals, tracking, failures] = await Promise.all([
     all(env, `SELECT label, MAX(ts) AS last, SUM(ts >= ${since(7)}) AS d7, SUM(ts >= ${since(30)}) AS d30, SUM(status >= 400) AS errors FROM hits WHERE kind = 'bot' GROUP BY label ORDER BY d30 DESC`),
     all(env, `SELECT substr(ts, 1, 10) AS day, label, COUNT(*) AS n FROM hits WHERE kind = 'bot' AND ts >= ${since(14)} GROUP BY day, label`),
-    all(env, `SELECT kind, label, COUNT(*) AS n, COUNT(DISTINCT path) AS pages, MAX(ts) AS last FROM hits WHERE kind IN ('referral', 'campaign') AND ts >= ${since(30)} GROUP BY kind, label ORDER BY n DESC`),
+    all(env, `SELECT kind, label, COUNT(*) AS n, COUNT(DISTINCT path) AS pages, MAX(ts) AS last FROM ${classified} WHERE kind IN ('referral', 'search', 'campaign') AND ts >= ${since(30)} GROUP BY kind, label ORDER BY n DESC`),
     all(env, `SELECT label, COUNT(*) AS n FROM hits WHERE kind = 'click' AND ts >= ${since(30)} GROUP BY label ORDER BY n DESC`),
     all(env, `SELECT path, label, COUNT(*) AS n FROM hits WHERE kind = 'click' AND ts >= ${since(30)} GROUP BY path, label ORDER BY n DESC LIMIT 15`),
     all(env, `SELECT substr(path, 2, instr(substr(path, 2), '/') - 1) AS locale, COUNT(*) AS n FROM hits WHERE kind = 'click' AND ts >= ${since(30)} GROUP BY locale ORDER BY n DESC`),
@@ -144,8 +145,9 @@ export async function dashboard(env, config, email, notice = "") {
     all(env, `SELECT MAX(ts) AS ts, SUM(ok = 0 AND ts >= ${since(7)}) AS failures FROM checks`),
     all(env, `SELECT ts, errors, warnings, notes, pages FROM audits ORDER BY ts DESC LIMIT 12`),
     all(env, `SELECT ts, version, source, changed, removed, indexnow, audit_errors FROM deploys ORDER BY ts DESC LIMIT 10`),
-    all(env, `SELECT kind, COUNT(*) AS n FROM hits WHERE ts >= ${since(7)} GROUP BY kind`),
+    all(env, `SELECT kind, COUNT(*) AS n FROM ${classified} WHERE ts >= ${since(7)} GROUP BY kind`),
     all(env, `SELECT MIN(ts) AS start FROM hits`),
+    all(env, `SELECT ts,label,path,status FROM hits WHERE kind='bot' AND status>=400 ORDER BY ts DESC LIMIT 100`),
   ]);
 
   // Alerts: failing checks, engines not seen for 7 days, audit errors, stalled Cron.
@@ -170,7 +172,7 @@ export async function dashboard(env, config, email, notice = "") {
 
   const count = Object.fromEntries(totals.map((r) => [r.kind, r.n]));
   const cards = [["爬虫抓取（7 天）", count.bot || 0], ["AI 引荐（7 天）", count.referral || 0],
-    ["站外渠道（7 天）", count.campaign || 0], ["联系点击（7 天）", count.click || 0],
+    ["搜索引荐（7 天）", count.search || 0], ["站外渠道（7 天）", count.campaign || 0], ["联系点击（7 天）", count.click || 0],
     ["巡检失败（7 天）", (lastCheck[0] && lastCheck[0].failures) || 0], ["最近审计错误", audits[0] ? audits[0].errors : "—"]];
 
   const days = [...new Set(daily.map((r) => r.day))].sort().reverse();
@@ -206,7 +208,8 @@ ${notice ? `<p class="notice">${esc(notice)}</p>` : ""}
 ${notes.length ? `<h2>待办提示</h2><ul class="alerts notes">${notes.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>` : ""}
 <h2>搜索引擎与 AI 爬虫</h2>${table(engines, [["label", "爬虫"], [(r) => day(r.last), "最近抓取"], ["d7", "7 天"], ["d30", "30 天"], [(r) => r.errors ? `<span class="bad">${esc(r.errors)}</span>` : "0", "错误响应"]], "尚无爬虫记录")}
 <h2>近 14 天每日抓取</h2>${dailyTable}
-<div class="grid2"><section><h2>AI 引荐与站外渠道（30 天）</h2>${table(referrals, [[(r) => r.kind === "referral" ? "AI 引荐" : "站外渠道", "类型"], ["label", "来源"], ["n", "访问"], ["pages", "落地页数"], [(r) => day(r.last), "最近"]])}</section>
+<h2>最近爬虫错误（最多 100 条）</h2>${table(failures, [[(r) => day(r.ts), "UTC"], ["label", "爬虫"], ["path", "路径"], ["status", "状态"]])}
+<div class="grid2"><section><h2>AI 引荐、搜索引荐与站外渠道（30 天）</h2>${table(referrals, [[(r) => ({referral:"AI 引荐",search:"搜索引荐",campaign:"站外渠道"})[r.kind], "类型"], ["label", "来源"], ["n", "访问"], ["pages", "落地页数"], [(r) => day(r.last), "最近"]])}</section>
 <section><h2>联系点击（30 天）</h2>${table(clickChannels, [["label", "渠道"], ["n", "点击"]])}${table(clickLocales, [["locale", "语言"], ["n", "点击"]], "")}</section></div>
 <h2>点击最多的页面（30 天）</h2>${table(clickPages, [["path", "页面"], ["label", "渠道"], [(r) => bar(r.n, maxClick), "点击"]])}
 <h2>健康巡检（最近一次 ${day(lastRun) || "—"}）</h2>${table(checks, [["target", "地址"], [(r) => r.ok ? `<span class="good">${esc(r.status)}</span>` : `<span class="bad">${esc(r.status || "无响应")}</span>`, "状态"], ["ms", "耗时 ms"]], "尚未巡检")}

@@ -48,16 +48,17 @@ def d1(db, sql):
 
 def report(db, days):
     since = f"datetime('now', '-{int(days)} days')"
+    traffic = "(SELECT ts, CASE WHEN kind='referral' AND label IN ('Google','Yandex','Bing') THEN 'search' ELSE kind END AS kind, label,path,status,country FROM hits)"
     by_label = d1(db, f"SELECT kind, label, COUNT(*) AS hits, COUNT(DISTINCT path) AS pages, "
-                      f"SUM(status >= 400) AS errors FROM hits WHERE ts >= {since} "
+                      f"SUM(status >= 400) AS errors FROM {traffic} WHERE ts >= {since} "
                       f"GROUP BY kind, label ORDER BY kind, hits DESC")
     by_locale = d1(db, f"SELECT label, substr(path, 2, instr(substr(path, 2), '/') - 1) AS locale, COUNT(*) AS hits "
                        f"FROM hits WHERE ts >= {since} AND path LIKE '/%/%' "
                        f"GROUP BY label, locale ORDER BY hits DESC LIMIT 60")
-    by_country = d1(db, f"SELECT label, country, COUNT(*) AS hits FROM hits WHERE ts >= {since} AND kind IN ('referral', 'campaign') "
-                        f"GROUP BY label, country ORDER BY hits DESC LIMIT 40")
-    top_pages = d1(db, f"SELECT label, path, COUNT(*) AS hits FROM hits WHERE ts >= {since} AND kind IN ('referral', 'campaign') "
-                       f"GROUP BY label, path ORDER BY hits DESC LIMIT 20")
+    by_country = d1(db, f"SELECT kind, label, country, COUNT(*) AS hits FROM {traffic} WHERE ts >= {since} AND kind IN ('referral', 'search', 'campaign') "
+                        f"GROUP BY kind, label, country ORDER BY hits DESC LIMIT 40")
+    top_pages = d1(db, f"SELECT kind, label, path, COUNT(*) AS hits FROM {traffic} WHERE ts >= {since} AND kind IN ('referral', 'search', 'campaign') "
+                       f"GROUP BY kind, label, path ORDER BY hits DESC LIMIT 20")
     return by_label, by_locale, by_country, top_pages
 
 
@@ -84,9 +85,9 @@ def main():
     text = (f"# AI crawler and AI referral traffic (last {args.days} days)\n\n## By source\n\n"
             + table(by_label, ["kind", "label", "hits", "pages", "errors"])
             + "\n## Crawler and referral hits by language path\n\n" + table(by_locale, ["label", "locale", "hits"])
-            + "\n## AI referrals and off-site campaigns by visitor country\n\n"
-            + table(by_country, ["label", "country", "hits"])
-            + "\n## Top landing pages from AI referrals and campaigns\n\n" + table(top_pages, ["label", "path", "hits"]))
+            + "\n## AI referrals, search referrals and off-site campaigns by visitor country\n\n"
+            + table(by_country, ["kind", "label", "country", "hits"])
+            + "\n## Top landing pages from AI referrals, search referrals and campaigns\n\n" + table(top_pages, ["kind", "label", "path", "hits"]))
     if args.markdown:
         with open(args.markdown, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)

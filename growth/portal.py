@@ -161,7 +161,7 @@ def render(site_id, data, locale, route, args, *, public=None):
         entry = localized.get("detail/" + item["id"], {})
         return entry.get("label") or local_name(item["names"], locale)
 
-    def picture(item):
+    def picture(item, detail_link=False):
         if item and item["media"]:
             photos = item["media"]
             photo = photos[0]
@@ -179,15 +179,20 @@ def render(site_id, data, locale, route, args, *, public=None):
                 caption = (f'<span class="photo-credit">{" · ".join(credits)} · '
                            f'{h(IMAGE_EDIT.get(locale, IMAGE_EDIT["en"]))}</span>') if credits else ""
             description = f'<figcaption>{caption}</figcaption>' if caption else ""
+            def image_link(image):
+                if detail_link:
+                    return f'<a href="{h(url("detail/" + item["id"]))}" aria-label="{h(product_name(item))}">{image}</a>'
+                return image
             if len(photos) == 1:
                 path = quote(photo["path"], safe="/")
-                return f'<figure><img src="/media/{site_id}/{path}" alt="{h(alt)}" width="720" height="480">{description}</figure>'
+                image = f'<img src="/media/{site_id}/{path}" alt="{h(alt)}" width="720" height="480">'
+                return f'<figure>{image_link(image)}{description}</figure>'
             # Auto-rotating crossfade (pure CSS, so crawlers and no-JS visitors still get every image).
             slides = "".join(
                 f'<img src="/media/{site_id}/{quote(p["path"], safe="/")}" alt="{h(alt) if i == 0 else ""}" '
                 f'width="720" height="480"{" loading=\"lazy\"" if i else ""} style="--i:{i}">'
                 for i, p in enumerate(photos))
-            return f'<figure class="carousel carousel-{len(photos)}"><div class="slides">{slides}</div>{description}</figure>'
+            return f'<figure class="carousel carousel-{len(photos)}">{image_link(f"<div class=slides>{slides}</div>")}{description}</figure>'
         return f'<div class="placeholder"><span>{h(t["image"])}</span></div>'
 
     def cards(items):
@@ -195,7 +200,7 @@ def render(site_id, data, locale, route, args, *, public=None):
         for item in items:
             name = product_name(item)
             candidate = item["attributes"].get(region_field["key"]) if region_field else None
-            result.append(f'<article class="card">{picture(item)}<div class="card-body"><h3>{link(url("detail/" + item["id"]), name)}</h3>'
+            result.append(f'<article class="card">{picture(item, detail_link=True)}<div class="card-body"><h3>{link(url("detail/" + item["id"]), name)}</h3>'
                           f'<p>{h(candidate or t["no_stock"])}</p>{request_link({"item":item["id"]},"small-link")}</div></article>')
         return '<div class="cards">' + ("".join(result) or f'<p>{h(t["empty"])}</p>') + '</div>'
 
@@ -417,8 +422,12 @@ def render(site_id, data, locale, route, args, *, public=None):
         body += catalog()
     sections = search_entry.get("sections",[])
     if sections:
+        items_by_id = {item["id"]: item for item in public_catalog}
+        def section_cards(section):
+            items = [items_by_id[key] for key in section.get("products", []) if key in items_by_id]
+            return cards(items) if items else ""
         body += '<div class="search-content">' + "".join(
-            f'<section><h2>{h(section["heading"])}</h2><p>{h(section["body"])}</p></section>' for section in sections
+            f'<section><h2>{h(section["heading"])}</h2><p>{h(section["body"])}</p>{section_cards(section)}</section>' for section in sections
         ) + '</div>'
     def home_extras():
         """Procurement guide cards and a teaser of published answers (AEO hub) on the home page."""

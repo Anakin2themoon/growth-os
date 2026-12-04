@@ -76,7 +76,7 @@ def export(release, origin, output, name, aliases=(), state_file=None, traffic_d
     write(output / "routing.json", json.dumps(dict(
         origin=origin, default=default, routes=routes, contact=contact, indexnow=indexnow,
         verification_files=["/" + filename for filename in release.verification_files],
-        aliases=list(aliases), ai_bots=list(seo.AI_BOTS), ai_referrers=seo.AI_REFERRERS,
+        aliases=list(aliases), ai_bots=list(seo.AI_BOTS), ai_referrers=seo.AI_REFERRERS, search_referrers=seo.SEARCH_REFERRERS,
         channels=[kind for kind, value in release.data["site"]["contact"].items() if portal.safe_contact(kind, value)],
         health=[f"/{locale}/home" for locale in release.locales]
                + [f"/{default}/catalog", f"/{default}/about", "/sitemap.xml", "/robots.txt", "/llms.txt"]

@@ -129,6 +129,10 @@ def load_search_content(root, descriptor, locales, pages, search_only=()):
             if len(sections)>12 or (GUIDE.fullmatch(route) and len(sections)<2):
                 raise ValueError("Invalid search content section count")
             for section in sections:
+                products = section.get("products", [])
+                if (not isinstance(products, list) or len(products) > 12 or
+                        any(not isinstance(key, str) or "detail/" + key not in allowed for key in products)):
+                    raise ValueError("Unknown section product")
                 if not all(isinstance(section.get(key),str) and 0 < len(section[key].strip()) <= limit
                            for key,limit in (("heading",160),("body",1500))):
                     raise ValueError("Invalid search content section")

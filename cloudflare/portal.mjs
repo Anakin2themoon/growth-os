@@ -25,10 +25,10 @@ function classify(request, url) {
   const source = url.searchParams.get("utm_source") || "";
   let host = "";
   try { host = new URL(request.headers.get("Referer") || "").hostname.replace(/^www\./, ""); } catch {}
-  const referrers = config.ai_referrers || {};
-  const match = Object.keys(referrers).find((name) => host === name || host.endsWith("." + name)
-    || source === name);
-  if (match) return ["referral", referrers[match]];
+  for (const [kind, sources] of [["referral", config.ai_referrers], ["search", config.search_referrers]]) {
+    const match = Object.keys(sources || {}).find(name => host === name || host.endsWith("." + name) || source.toLowerCase() === name);
+    if (match) return [kind, sources[match]];
+  }
   // Off-site channel links carry utm_source (e.g. dzen, vk, linkedin): count them as campaigns.
   const campaign = source.toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 40);
   return campaign ? ["campaign", campaign] : null;
