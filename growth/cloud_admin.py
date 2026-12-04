@@ -36,7 +36,7 @@ class CloudAdminHandler(Handler):
     def get_page(self):
         if self.path == BOOT:
             return self.reply(200, self.server.boot_id, "text/plain; charset=utf-8",
-                              **{"X-Growth-Staged-Body": "4"})
+                              **{"X-Growth-Staged-Body": "6"})
         if self.path == APPLY:
             target = self.headers.get("X-Growth-Target")
             if target not in STAGED_TARGETS or not self.headers.get(UPLOAD_HEADER):
