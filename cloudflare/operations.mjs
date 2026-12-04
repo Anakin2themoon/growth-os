@@ -168,12 +168,27 @@ export class Operations extends DurableObject {
     throw new Error("Container unavailable");
   }
 
+  async checkpointProcess(mode, stdin) {
+    const process = await this.ctx.container.exec(
+      ["/usr/local/bin/python", "-m", "growth.cloud_checkpoint", mode],
+      { cwd: "/app", ...(stdin ? { stdin } : {}), stdout: "pipe", stderr: "pipe" },
+    );
+    const result = await process.output();
+    if (result.exitCode !== 0) throw new Error(`Checkpoint process failed: ${mode}`);
+    return result.stdout;
+  }
+
   async loadCheckpoint() {
     if (!this.sql.exec("SELECT 1 FROM checkpoint LIMIT 1").toArray().length) {
       await this.saveCheckpoint();
       return;
     }
     const chunks = Array.from(this.sql.exec("SELECT bytes FROM checkpoint ORDER BY seq"), (row) => row.bytes);
+    if (this.env.OPS_CHECKPOINT_EXEC === "1") {
+      await this.checkpointProcess("restore", new Blob(chunks).stream());
+      await this.saveCheckpoint();
+      return;
+    }
     const response = await this.applicationRequest(statePath, {
       method: "POST", body: await new Blob(chunks).arrayBuffer(),
     });
@@ -182,11 +197,16 @@ export class Operations extends DurableObject {
   }
 
   async saveCheckpoint() {
-    const response = await this.containerFetch(statePath);
-    if (!response.ok || Number(response.headers.get("Content-Length")) > maximumSnapshot) {
-      throw new Error("Database checkpoint unavailable");
+    let bytes;
+    if (this.env.OPS_CHECKPOINT_EXEC === "1") {
+      bytes = await this.checkpointProcess("save");
+    } else {
+      const response = await this.containerFetch(statePath);
+      if (!response.ok || Number(response.headers.get("Content-Length")) > maximumSnapshot) {
+        throw new Error("Database checkpoint unavailable");
+      }
+      bytes = await response.arrayBuffer();
     }
-    const bytes = await response.arrayBuffer();
     if (!bytes.byteLength || bytes.byteLength > maximumSnapshot) throw new Error("Invalid checkpoint size");
     this.ctx.storage.transactionSync(() => {
       this.sql.exec("DELETE FROM checkpoint");
