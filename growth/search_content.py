@@ -128,6 +128,16 @@ def load_search_content(root, descriptor, locales, pages, search_only=()):
             sections = entry.get("sections",[])
             if len(sections)>12 or (GUIDE.fullmatch(route) and len(sections)<2):
                 raise ValueError("Invalid search content section count")
+            if "comparison" in entry:
+                comparison = entry["comparison"]
+                columns = comparison.get("columns") if isinstance(comparison, dict) else None
+                rows = comparison.get("rows") if isinstance(comparison, dict) else None
+                if (not isinstance(columns, list) or not 2 <= len(columns) <= 12
+                        or not isinstance(rows, list) or not rows or len(rows) != len(sections)
+                        or any(not isinstance(row, list) or len(row) != len(columns) for row in rows)
+                        or any(not isinstance(cell, str) or not cell.strip() or len(cell) > 1500
+                               for row in [columns, *rows] for cell in row)):
+                    raise ValueError("Invalid guide comparison table")
             for section in sections:
                 products = section.get("products", [])
                 if (not isinstance(products, list) or len(products) > 12 or

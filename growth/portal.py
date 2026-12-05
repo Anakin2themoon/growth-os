@@ -407,10 +407,14 @@ def render(site_id, data, locale, route, args, *, public=None):
     if page != "home":
         body = f'<div class="page-head"><h1>{h(title)}</h1></div>'
     answers = search_entry.get("answers", [])
+    comparison = search_entry.get("comparison")
+    answer_section = ""
     if answers:
         articles = []
         for answer in answers:
             references = []
+            if comparison:
+                references.append(link("#specifications", search_entry["heading"]))
             related = answer.get("related")
             if related:
                 references.append(link(url(related), localized.get(related, {}).get("heading") or t.get(related, related)))
@@ -422,18 +426,46 @@ def render(site_id, data, locale, route, args, *, public=None):
                 f'<article id="answer-{h(answer["id"])}"><h3>{h(answer["question"])}</h3>'
                 f'<p>{h(answer["answer"])}</p>{links_html}</article>'
             )
-        body += f'<section class="purchase-answers"><h2>{h(search_entry["answer_heading"])}</h2>{"".join(articles)}</section>'
+        answer_section = f'<section class="purchase-answers"><h2>{h(search_entry["answer_heading"])}</h2>{"".join(articles)}</section>'
+        if not comparison:
+            body += answer_section
     if page == "detail" and "catalog_grid" not in blueprint["components"]:
         body += catalog()
     sections = search_entry.get("sections",[])
     if sections:
         items_by_id = {item["id"]: item for item in public_catalog}
         def section_cards(section):
+            photo = data.get("guide_photos", {}).get(section.get("photo"))
+            if photo:
+                label = photo["labels"][locale]
+                return (f'<figure><img loading="lazy" src="/media/{site_id}/{h(photo["path"])}" alt="{h(label)}" '
+                        f'width="{photo["width"]}" height="{photo["height"]}"><figcaption>{h(label)}'
+                        f'<details class="photo-credit"><summary>{h(CREDIT_LABEL.get(locale, CREDIT_LABEL["en"]))}</summary>'
+                        f'{link(photo["source_url"], photo["author"])} · {link(photo["license_url"], photo["license"])} · '
+                        f'{h(IMAGE_EDIT.get(locale, IMAGE_EDIT["en"]))}</details></figcaption></figure>')
+            if section.get("photo_product"):
+                item = next((i for i in data["catalog"] if i["id"] == section["photo_product"]), None)
+                if item:
+                    return picture(item)
             items = [items_by_id[key] for key in section.get("products", []) if key in items_by_id]
+            if comparison and items:
+                details = " · ".join(link(url("detail/" + item["id"]), product_name(item)) for item in items)
+                return picture(items[0], detail_link=True) + f'<p>{details}</p>'
             return cards(items) if items else ""
-        body += '<div class="search-content">' + "".join(
-            f'<section><h2>{h(section["heading"])}</h2><p>{h(section["body"])}</p>{section_cards(section)}</section>' for section in sections
-        ) + '</div>'
+        if comparison:
+            body += '<div class="spec-gallery">' + "".join(
+                f'<section><h2>{h(s["heading"])}</h2>{section_cards(s)}</section>' for s in sections) + '</div>'
+            headers = "".join(f'<th scope="col">{h(v)}</th>' for v in comparison["columns"])
+            rows = "".join(f'<tr><th scope="row">{h(row[0])}</th>' +
+                           "".join(f'<td>{h(v)}</td>' for v in row[1:]) + '</tr>' for row in comparison["rows"])
+            body += (f'<section id="specifications" class="process-table"><div class="table-scroll" tabindex="0">'
+                     f'<table><caption>{h(search_entry["heading"])}</caption><thead><tr>{headers}</tr></thead>'
+                     f'<tbody>{rows}</tbody></table></div></section>')
+            body += answer_section
+        else:
+            body += '<div class="search-content">' + "".join(
+                f'<section><h2>{h(section["heading"])}</h2><p>{h(section["body"])}</p>{section_cards(section)}</section>' for section in sections
+            ) + '</div>'
     def home_extras():
         """Procurement guide cards and a teaser of published answers (AEO hub) on the home page."""
         if public is None or page != "home" or not categories:

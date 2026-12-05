@@ -484,3 +484,10 @@ summary { cursor: pointer; }
 @keyframes carousel-3 { 0% { opacity: 0; } 4% { opacity: 1; } 33% { opacity: 1; } 37% { opacity: 0; } 100% { opacity: 0; } }
 @keyframes carousel-4 { 0% { opacity: 0; } 3% { opacity: 1; } 25% { opacity: 1; } 28% { opacity: 0; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .carousel img + img { animation: none; opacity: 0; } }
+.spec-gallery { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr)); gap:1.5rem; }
+.spec-gallery .cards { display:block; }
+.spec-gallery figure { margin:0; }
+.spec-gallery figure img { width:100%; aspect-ratio:3/2; height:auto; object-fit:cover; }
+.spec-gallery h2 { font-size:1.15rem; }
+#specifications caption { text-align:start; font-weight:bold; margin-block:1rem; }
+#specifications td { min-width:9rem; white-space:normal; }

@@ -30,9 +30,9 @@ CONTINUATION = ("item","destination_country",*TRACKING)
 CLEAN_PARAMS = ("item&destination_country&utm_source&utm_medium&utm_campaign",)
 
 
-def company_documents(root, entries, locales):
+def release_images(root, entries, locales, folder, prefix):
     documents, images = [], {}
-    root = (root / "public-credentials").resolve()
+    root = (root / folder).resolve()
     if not isinstance(entries, list) or len(entries) > 20:
         raise ValueError("Invalid company document list")
     for entry in entries:
@@ -54,7 +54,7 @@ def company_documents(root, entries, locales):
                 raise ValueError("Invalid company document image")
             image.load()
             width,height = image.size
-        url = "credentials/" + name
+        url = prefix + "/" + name
         if url in images:
             raise ValueError("Duplicate company document")
         images[url] = body
@@ -175,9 +175,17 @@ class Release:
             content_hashes = {hashlib.sha256(figures[name]).digest() for name in paths}
             if len(paths) != len(photos) or len(source_urls) != len(photos) or len(content_hashes) != len(photos):
                 raise ValueError("Catalog products must have distinct photos")
-        documents, document_images = company_documents(path.parent,config.get("company_documents",[]),self.locales)
+        documents, document_images = release_images(path.parent,config.get("company_documents",[]),self.locales,"public-credentials","credentials")
+        guide_entries = config.get("guide_photos", [])
+        guide_photos, guide_images = release_images(path.parent,guide_entries,self.locales,"guide-photos","guides")
+        for photo, entry in zip(guide_photos, guide_entries):
+            if not (portal.media_link(entry.get("source_url")) and portal.media_link(entry.get("license_url"))
+                    and entry.get("author") and entry.get("license")):
+                raise ValueError("Guide image lacks attribution")
+            photo.update({key: entry[key] for key in ("author","license","source_url","license_url")})
         self.figures = {name:figures[name] for name in paths}
         self.figures.update(document_images)
+        self.figures.update(guide_images)
         # Build a public projection, without production inbox data or internal solution data.
         reply_days = config.get("contact_reply_days")
         if reply_days is not None and (
@@ -204,6 +212,7 @@ class Release:
                         contact={k:v for k,v in site["contact"].items() if k in config["contact_channels"]})
         self.data = dict(site=settings,catalog=catalog,markets=data["markets"],pages=data["pages"],questions=[],company_documents=documents)
         self.data["flat_catalog"] = bool(config.get("flat_catalog"))
+        self.data["guide_photos"] = {p["path"]: p for p in guide_photos}
         self.data["categories"] = catalog_categories(config.get("catalog_categories", []), self.locales,
                                                      [row["id"] for row in catalog])
         hs_codes = config.get("hs_codes", {})
