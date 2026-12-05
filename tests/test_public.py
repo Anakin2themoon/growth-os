@@ -333,8 +333,16 @@ class PublicTests(unittest.TestCase):
                 descriptor = {"file": filename, "sha256": hashlib.sha256(raw).hexdigest()}
                 return load_search_content(root, descriptor, self.release.locales, self.release.pages)
 
+            legacy = load()
+            canonical = dict(id=answer["id"], question=answer["question"], description=answer["answer"],
+                             related_route=answer["related"], sources=[answer["source"]])
+            entry["answers"] = [canonical]
+            self.assertEqual(load(), legacy)
+            extra = {"label": "Second reference", "url": "https://source.example.invalid/second"}
+            entry["answers"] = [dict(canonical, sources=[*canonical["sources"], extra])]
             self.release.data["search"] = load()
             for invalid in ([answer, answer], [dict(answer, related="private")],
+                            [dict(canonical, answer="Ambiguous")], [dict(canonical, sources="invalid")],
                             [dict(answer, source={"label": "Reference", "url": "javascript:alert(0)"})]):
                 entry["answers"] = invalid
                 with self.assertRaises(ValueError):
@@ -347,6 +355,7 @@ class PublicTests(unittest.TestCase):
         self.assertIn("Apply tolerance &lt;5%.", html)
         self.assertIn('href="/en/contact"', html)
         self.assertIn('href="https://source.example.invalid/check"', html)
+        self.assertIn('href="https://source.example.invalid/second"', html)
         self.assertNotIn("FAQPage", html)
         self.assertNotIn("answer-sample-criteria", self.call("GET", "/zh/catalog")[2])
 

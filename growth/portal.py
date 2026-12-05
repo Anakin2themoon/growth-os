@@ -393,12 +393,17 @@ def render(site_id, data, locale, route, args, *, public=None):
         heading = COMPANY_DOCUMENTS.get(locale,COMPANY_DOCUMENTS["en"])
         return f'<section class="company-credentials"><h2>{h(heading)}</h2><div class="credential-grid">{"".join(cards)}</div></section>'
 
-    def faq():
+    def preview_questions():
+        if public is not None:
+            return ""
         items = [x for x in data["questions"] if x["locale"] == locale and (not current or x["item_id"] == entity)]
-        return "".join(f'<details><summary>{h(x["text"])}</summary><p>{h(t["guide_body"])}</p></details>' for x in items[:8])
+        if not items:
+            return ""
+        rows = "".join(f'<li>{h(item["text"])}</li>' for item in items[:8])
+        return f'<section><h2>{h(lt["questions"])}</h2><ul>{rows}</ul></section>'
 
     components = {"hero":hero,"catalog_grid":catalog,"market_grid":market_grid,"contact":contact,
-                  "rfq":rfq,"faq":faq,"content_list":content_list,
+                  "rfq":rfq,"faq":preview_questions,"content_list":content_list,
                   "facts":lambda: f'<p>{h(search_entry.get("intro", t["about_body"]))}</p>' if page=="about" else "",
                   "cta":lambda: f'<aside class="callout"><h2>{h(t["inquiry_prompt"])}</h2>{request_link(cls="button")}</aside>'}
     title = search_entry.get("heading") or (
@@ -415,16 +420,15 @@ def render(site_id, data, locale, route, args, *, public=None):
             references = []
             if comparison:
                 references.append(link("#specifications", search_entry["heading"]))
-            related = answer.get("related")
+            related = answer["related_route"]
             if related:
                 references.append(link(url(related), localized.get(related, {}).get("heading") or t.get(related, related)))
-            source = answer.get("source")
-            if source:
+            for source in answer["sources"]:
                 references.append(link(source["url"], source["label"]))
             links_html = f'<p class="answer-links">{" · ".join(references)}</p>' if references else ""
             articles.append(
                 f'<article id="answer-{h(answer["id"])}"><h3>{h(answer["question"])}</h3>'
-                f'<p>{h(answer["answer"])}</p>{links_html}</article>'
+                f'<p>{h(answer["description"])}</p>{links_html}</article>'
             )
         answer_section = f'<section class="purchase-answers"><h2>{h(search_entry["answer_heading"])}</h2>{"".join(articles)}</section>'
         if not comparison:
@@ -481,7 +485,7 @@ def render(site_id, data, locale, route, args, *, public=None):
         answered.sort(key=lambda pair: (not pair[0].startswith("guide/"), pair[0]))
         if answered:
             html += (f'<div class="section-title"><h2>{h(lt["questions"])}</h2></div><div class="question-list">' + "".join(
-                f'<article><h3>{h(a["question"])}</h3><p>{h(a["answer"][:180] + ("…" if len(a["answer"]) > 180 else ""))}</p>'
+                f'<article><h3>{h(a["question"])}</h3><p>{h(a["description"][:180] + ("…" if len(a["description"]) > 180 else ""))}</p>'
                 f'{link(url(r) + "#answer-" + a["id"], lt["read_answer"], "small-link")}</article>'
                 for r, a in answered[:4]) + '</div>')
         return html

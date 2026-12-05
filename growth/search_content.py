@@ -70,7 +70,7 @@ def valid_source(source):
             and isinstance(label, str) and 0 < len(label.strip()) <= 160)
 
 
-def validate_answers(entry, allowed):
+def normalize_answers(entry, allowed, seen):
     answers = entry.get("answers", [])
     if not isinstance(answers, list) or len(answers) > 8:
         raise ValueError("Invalid answer list")
@@ -79,20 +79,30 @@ def validate_answers(entry, allowed):
     heading = entry.get("answer_heading")
     if not isinstance(heading, str) or not 0 < len(heading.strip()) <= 100:
         raise ValueError("Invalid answer heading")
-    seen = set()
+    normalized = []
     for answer in answers:
         identifier = answer.get("id") if isinstance(answer, dict) else None
         if not isinstance(identifier, str) or not ANSWER_ID.fullmatch(identifier) or identifier in seen:
             raise ValueError("Invalid or duplicate answer ID")
         seen.add(identifier)
-        for key, limit in (("question", 180), ("answer", 1200)):
-            value = answer.get(key)
+        # Accept existing releases at the load boundary. Rendering only uses the canonical fields.
+        for current, legacy in (("description", "answer"), ("related_route", "related"), ("sources", "source")):
+            if current in answer and legacy in answer:
+                raise ValueError(f"Conflicting answer fields: {current} and {legacy}")
+        description = answer.get("description", answer.get("answer"))
+        question = answer.get("question")
+        for key, value, limit in (("question", question, 180), ("description", description, 1200)):
             if not isinstance(value, str) or not 0 < len(value.strip()) <= limit:
                 raise ValueError(f"Invalid answer {key}")
-        if "related" in answer and (not isinstance(answer["related"], str) or answer["related"] not in allowed):
+        related = answer.get("related_route", answer.get("related"))
+        if related is not None and (not isinstance(related, str) or related not in allowed):
             raise ValueError("Unknown answer link")
-        if "source" in answer and not valid_source(answer["source"]):
+        sources = answer.get("sources", [answer["source"]] if "source" in answer else [])
+        if not isinstance(sources, list) or len(sources) > 8 or any(not valid_source(source) for source in sources):
             raise ValueError("Invalid answer source")
+        normalized.append(dict(id=identifier, question=question.strip(), description=description.strip(),
+                               related_route=related, sources=sources))
+    entry["answers"] = normalized
 
 
 def load_search_content(root, descriptor, locales, pages, search_only=()):
@@ -111,6 +121,7 @@ def load_search_content(root, descriptor, locales, pages, search_only=()):
             raise ValueError("Invalid search content locale entries")
         possible = pages | {key for key in rows if GUIDE.fullmatch(key)}
         allowed = possible & rows.keys() if locale in search_only else possible
+        seen_answers = set()
         for route, entry in rows.items():
             if route not in allowed or not isinstance(entry, dict):
                 raise ValueError("Unknown search content route")
@@ -152,7 +163,7 @@ def load_search_content(root, descriptor, locales, pages, search_only=()):
             for source in entry.get("sources", []):
                 if not valid_source(source):
                     raise ValueError("Invalid search content source")
-            validate_answers(entry, allowed)
+            normalize_answers(entry, allowed, seen_answers)
     return data
 
 
