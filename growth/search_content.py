@@ -149,6 +149,16 @@ def load_search_content(root, descriptor, locales, pages, search_only=()):
                         or any(not isinstance(cell, str) or not cell.strip() or len(cell) > 1500
                                for row in [columns, *rows] for cell in row)):
                     raise ValueError("Invalid guide comparison table")
+                notes = comparison.get("notes")
+                if notes is not None and (
+                    not isinstance(notes, dict)
+                    or not isinstance(notes.get("heading"), str) or not 0 < len(notes["heading"].strip()) <= 160
+                    or not isinstance(notes.get("rows"), list) or not 1 <= len(notes["rows"]) <= 12
+                    or any(not isinstance(row, list) or len(row) != 2
+                           or any(not isinstance(cell, str) or not 0 < len(cell.strip()) <= 1000 for cell in row)
+                           for row in notes["rows"])
+                ):
+                    raise ValueError("Invalid guide comparison notes")
             for section in sections:
                 products = section.get("products", [])
                 if (not isinstance(products, list) or len(products) > 12 or

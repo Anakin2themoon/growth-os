@@ -472,6 +472,9 @@ summary { cursor: pointer; }
 .process-table th, .process-table td { border: 1px solid #dfe3ea; padding: 8px 10px; text-align: start; vertical-align: top; }
 .process-table thead th { background: #f3f6fa; }
 .process-table tbody th { font-weight: 600; width: 18%; }
+#specification-notes table { min-width: 0; }
+#specification-notes caption { text-align: start; font-size: 1.15rem; font-weight: 700; padding-block-end: .65rem; }
+#specification-notes tbody th { width: 7em; }
 .table-note { font-size: .88rem; color: #4a5565; margin-top: 10px; }
 
 /* Product photo carousel: the first photo is the base layer; the others fade in over it in turn. */

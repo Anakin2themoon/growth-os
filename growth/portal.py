@@ -465,6 +465,12 @@ def render(site_id, data, locale, route, args, *, public=None):
             body += (f'<section id="specifications" class="process-table"><div class="table-scroll" tabindex="0">'
                      f'<table><caption>{h(search_entry["heading"])}</caption><thead><tr>{headers}</tr></thead>'
                      f'<tbody>{rows}</tbody></table></div></section>')
+            notes = comparison.get("notes")
+            if notes:
+                rows = "".join(f'<tr><th scope="row">{h(label)}</th><td>{h(detail)}</td></tr>'
+                               for label, detail in notes["rows"])
+                body += (f'<section id="specification-notes" class="process-table">'
+                         f'<table><caption>{h(notes["heading"])}</caption><tbody>{rows}</tbody></table></section>')
             body += answer_section
         else:
             body += '<div class="search-content">' + "".join(
