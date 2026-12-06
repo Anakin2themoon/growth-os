@@ -166,7 +166,7 @@ def render(site_id, data, locale, route, args, *, public=None):
         entry = localized.get("detail/" + item["id"], {})
         return entry.get("label") or local_name(item["names"], locale)
 
-    def picture(item, detail_link=False, target=None):
+    def picture(item, detail_link=False, target=None, after_image=""):
         if item and item["media"]:
             photos = item["media"]
             photo = photos[0]
@@ -192,14 +192,15 @@ def render(site_id, data, locale, route, args, *, public=None):
             if len(photos) == 1:
                 path = quote(photo["path"], safe="/")
                 image = f'<img src="/media/{site_id}/{path}" alt="{h(alt)}" width="720" height="480">'
-                return f'<figure>{image_link(image)}{description}</figure>'
+                return f'<figure>{image_link(image)}{after_image}{description}</figure>'
             # Auto-rotating crossfade (pure CSS, so crawlers and no-JS visitors still get every image).
             slides = "".join(
                 f'<img src="/media/{site_id}/{quote(p["path"], safe="/")}" alt="{h(alt) if i == 0 else ""}" '
                 f'width="720" height="480"{" loading=\"lazy\"" if i else ""} style="--i:{i}">'
                 for i, p in enumerate(photos))
-            return f'<figure class="carousel carousel-{len(photos)}"><div class="slides">{image_link(slides)}</div>{description}</figure>'
-        return f'<div class="placeholder"><span>{h(t["image"])}</span></div>'
+            return (f'<figure class="carousel carousel-{len(photos)}"><div class="slides">{image_link(slides)}</div>'
+                    f'{after_image}{description}</figure>')
+        return f'<div class="placeholder"><span>{h(t["image"])}</span></div>{after_image}'
 
     def cards(items):
         result = []
@@ -428,11 +429,17 @@ def render(site_id, data, locale, route, args, *, public=None):
                 references.append(link(source["url"], source["label"]))
             links_html = f'<p class="answer-links">{" · ".join(references)}</p>' if references else ""
             paragraphs = "".join(f'<p>{h(line)}</p>' for line in answer["description"].splitlines() if line.strip())
-            articles.append(
-                f'<article id="answer-{h(answer["id"])}"><h3>{h(answer["question"])}</h3>'
-                f'{paragraphs}{links_html}</article>'
-            )
-        answer_section = f'<section class="purchase-answers"><h2>{h(search_entry["answer_heading"])}</h2>{"".join(articles)}</section>'
+            identifier = f'answer-{h(answer["id"])}'
+            question = h(answer["question"])
+            if comparison:
+                articles.append(f'<details><summary><h3>{question}</h3></summary>'
+                                f'<article id="{identifier}">{paragraphs}{links_html}</article></details>')
+            else:
+                articles.append(f'<article id="{identifier}"><h3>{question}</h3>{paragraphs}{links_html}</article>')
+        attributes = ('id="purchase-answers" class="purchase-answers comparison-answers"'
+                      if comparison else 'class="purchase-answers"')
+        answer_section = (f'<section {attributes}>'
+                          f'<h2>{h(search_entry["answer_heading"])}</h2>{"".join(articles)}</section>')
         if not comparison and page != "detail":
             body += answer_section
     if page == "detail" and "catalog_grid" not in blueprint["components"]:
@@ -444,9 +451,9 @@ def render(site_id, data, locale, route, args, *, public=None):
             answer = section.get("answer_id")
             target = "#answer-" + answer if answer else ""
             heading = link(target, section["heading"]) if target else h(section["heading"])
-            return f'<section><h2>{heading}</h2>{section_cards(section)}{link(target, lt["read_answer"], "small-link") if target else ""}</section>'
+            return f'<section>{section_cards(section, heading)}</section>'
 
-        def section_cards(section):
+        def section_cards(section, heading=""):
             target = "#answer-" + section["answer_id"] if section.get("answer_id") else None
             photo = data.get("guide_photos", {}).get(section.get("photo"))
             if photo:
@@ -455,20 +462,29 @@ def render(site_id, data, locale, route, args, *, public=None):
                          f'width="{photo["width"]}" height="{photo["height"]}">')
                 if target:
                     image = f'<a href="{h(target)}">{image}</a>'
-                return (f'<figure>{image}<figcaption>{h(label)}'
+                return (f'<figure>{image}</figure><div class="spec-card-body"><h2>{heading}</h2>'
+                        f'<p class="spec-photo-label">{h(label)}</p>'
                         f'<details class="photo-credit"><summary>{h(CREDIT_LABEL.get(locale, CREDIT_LABEL["en"]))}</summary>'
                         f'{link(photo["source_url"], photo["author"])} · {link(photo["license_url"], photo["license"])} · '
-                        f'{h(IMAGE_EDIT.get(locale, IMAGE_EDIT["en"]))}</details></figcaption></figure>')
+                        f'{h(IMAGE_EDIT.get(locale, IMAGE_EDIT["en"]))}</details></div>')
             if section.get("photo_product"):
                 item = next((i for i in data["catalog"] if i["id"] == section["photo_product"]), None)
                 if item:
-                    return picture(item, target=target)
+                    return picture(item, target=target, after_image=f'<div class="spec-card-body"><h2>{heading}</h2></div>')
             items = [items_by_id[key] for key in section.get("products", []) if key in items_by_id]
             if comparison and items:
                 details = " · ".join(link(url("detail/" + item["id"]), product_name(item)) for item in items)
-                return picture(items[0], detail_link=True, target=target) + f'<p>{details}</p>'
-            return cards(items) if items else ""
+                info = f'<div class="spec-card-body"><h2>{heading}</h2><p>{details}</p></div>'
+                return picture(items[0], detail_link=True, target=target, after_image=info)
+            return cards(items) if items else (f'<div class="spec-card-body"><h2>{heading}</h2></div>' if heading else "")
         if comparison:
+            notes = comparison.get("notes")
+            jump_links = [link("#specifications", search_entry["heading"], "button")]
+            if notes:
+                jump_links.append(link("#specification-notes", notes["heading"]))
+            if answers:
+                jump_links.append(link("#purchase-answers", search_entry["answer_heading"]))
+            body += f'<nav class="spec-contents" aria-label="{h(lt["quick_links"])}">{"".join(jump_links)}</nav>'
             body += '<div class="spec-gallery">' + "".join(
                 comparison_card(s) for s in sections) + '</div>'
             headers = "".join(f'<th scope="col">{h(v)}</th>' for v in comparison["columns"])
@@ -477,7 +493,6 @@ def render(site_id, data, locale, route, args, *, public=None):
             body += (f'<section id="specifications" class="process-table"><div class="table-scroll" tabindex="0">'
                      f'<table><caption>{h(search_entry["heading"])}</caption><thead><tr>{headers}</tr></thead>'
                      f'<tbody>{rows}</tbody></table></div></section>')
-            notes = comparison.get("notes")
             if notes:
                 rows = "".join(f'<tr><th scope="row">{h(label)}</th><td>{h(detail)}</td></tr>'
                                for label, detail in notes["rows"])
@@ -514,8 +529,8 @@ def render(site_id, data, locale, route, args, *, public=None):
         target = step.get("related")
         if not target or not available(data, locale, target) or not localized.get(target, {}).get("heading"):
             return ""
-        return (f'<a class="guide-card" href="{h(url(target))}"><span>{number}. {h(step["name"][locale])}</span>'
-                f'<strong>{h(localized[target]["heading"])}</strong></a>')
+        return (f'<a class="guide-card" href="{h(url(target))}"><span class="step-no">{number}</span>'
+                f'<div><span>{h(step["name"][locale])}</span><strong>{h(localized[target]["heading"])}</strong></div></a>')
 
     def process_backlink():
         """On a guide page, link back to the first process step that cites it."""
@@ -547,9 +562,9 @@ def render(site_id, data, locale, route, args, *, public=None):
             for f in data["process"].get("flows", []))
         flows = f'<div class="process-flows">{flows}</div>' if flows else ""
         guides = "".join(guide_card(s, n) for n, s in enumerate(steps, 1))
-        guide_index = (f'<div class="section-title"><h2>{h(lt["guides"])}</h2></div>'
-                       f'<div class="guide-cards">{guides}</div>') if guides else ""
-        return f'<section class="process" id="process">{heading}{flows}<ol class="process-steps">{rows}</ol>{guide_index}</section>'
+        guide_index = (f'<section class="process-guides"><h3>{h(lt["guides"])}</h3>'
+                       f'<div class="guide-cards">{guides}</div></section>') if guides else ""
+        return f'<section class="process" id="process">{heading}<ol class="process-steps">{rows}</ol>{guide_index}{flows}</section>'
 
     def process_tables():
         """Reference tables (responsibilities, costs) as real tables: answer engines lift rows verbatim."""
