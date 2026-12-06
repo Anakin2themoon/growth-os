@@ -72,7 +72,7 @@ def valid_source(source):
 
 def normalize_answers(entry, allowed, seen):
     answers = entry.get("answers", [])
-    if not isinstance(answers, list) or len(answers) > 8:
+    if not isinstance(answers, list) or len(answers) > 20:
         raise ValueError("Invalid answer list")
     if not answers:
         return
@@ -174,6 +174,11 @@ def load_search_content(root, descriptor, locales, pages, search_only=()):
                 if not valid_source(source):
                     raise ValueError("Invalid search content source")
             normalize_answers(entry, allowed, seen_answers)
+            answer_ids = {answer["id"] for answer in entry.get("answers", [])}
+            for section in sections:
+                target = section.get("answer_id")
+                if target is not None and (not isinstance(target, str) or target not in answer_ids):
+                    raise ValueError("Unknown guide section answer")
     return data
 
 

@@ -379,6 +379,7 @@ summary { cursor: pointer; }
 .purchase-answers h2, .purchase-answers h3, .purchase-answers p { margin: 0; }
 .purchase-answers article { border-inline-start: 3px solid var(--key); padding-inline-start: 14px; scroll-margin-block: 16px; }
 .purchase-answers article > p { margin-block-start: 6px; }
+.purchase-answers article:target { background: var(--paper, #fff); outline: 2px solid var(--key); outline-offset: 4px; }
 .answer-links a { text-decoration: underline; text-underline-offset: 3px; }
 .search-related { margin-block: 20px; }
 .search-related ul, .search-sources { padding-inline-start: 1.35em; }
