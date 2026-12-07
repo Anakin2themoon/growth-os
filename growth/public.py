@@ -205,8 +205,15 @@ class Release:
                        for name in brand_names.values())):
             raise ValueError("Invalid localized public brand names")
         settings = {key:site[key] for key in ("theme","rfq_fields","default_locale")}
+        navigation_labels = config.get("navigation_labels", {})
+        if (not isinstance(navigation_labels, dict) or set(navigation_labels) - set(site["navigation"])
+                or any(not isinstance(labels, dict) or set(labels) - set(self.locales)
+                       or any(not isinstance(label, str) or not 0 < len(label.strip()) <= 80 for label in labels.values())
+                       for labels in navigation_labels.values())):
+            raise ValueError("Invalid localized navigation labels")
         settings.update(brand={"name":site["brand"]["name"]},locales=list(self.locales),fields=[],
                         brand_names=brand_names, search_only_locales=search_only,
+                        navigation_labels=navigation_labels,
                         navigation=[page for page in site["navigation"] if page != "rfq" or not self.contact_only],
                         contact_reply_days=reply_days,
                         contact={k:v for k,v in site["contact"].items() if k in config["contact_channels"]})

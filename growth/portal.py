@@ -628,7 +628,10 @@ def render(site_id, data, locale, route, args, *, public=None):
     if sources:
         body += '<ul class="search-sources">' + "".join(
             f'<li>{link(source["url"],source["label"])}</li>' for source in sources) + '</ul>'
-    nav = "".join(link(url(p),t.get(p,p),"active" if p==page else "") for p in site["navigation"])
+    def nav_label(destination):
+        return site.get("navigation_labels", {}).get(destination, {}).get(locale) or t.get(destination, destination)
+
+    nav = "".join(link(url(p),nav_label(p),"active" if p==page else "") for p in site["navigation"])
     localized_groups = [key for key in enabled if available(data, key, route)]
     local_links = []
     for key in enabled:
@@ -650,7 +653,7 @@ def render(site_id, data, locale, route, args, *, public=None):
                 f'<li>{link(category_anchor(c), c["labels"][locale])}</li>' for c, _ in grouped(public_catalog) if c)
              + '</ul></div>') if show_categories else "",
             f'<div><h2>{h(lt["quick_links"])}</h2><ul>' + "".join(
-                f'<li>{link(url(p), t.get(p, p))}</li>' for p in [*site["navigation"], "privacy"]) + '</ul></div>',
+                f'<li>{link(url(p), nav_label(p))}</li>' for p in [*site["navigation"], "privacy"]) + '</ul></div>',
             f'<div><h2>{h(t["contact"])}</h2><ul>' + "".join(
                 f'<li>{entry}</li>' for entry in channels) + '</ul></div>',
         ]
