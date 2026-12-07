@@ -12,7 +12,8 @@ from .i18n import LABELS, LANGUAGE_NAV, TEXT, translations
 from .public_text import public_copy
 from .search_content import GUIDE, available, eligible
 
-HOME_COMPONENTS = {"hero", "catalog_grid", "market_grid", "facts", "cta", "process_overview"}
+HOME_COMPONENTS = {"hero", "catalog_grid", "home_products", "home_guides",
+                   "market_grid", "facts", "cta", "process_overview"}
 
 
 def h(value):
@@ -222,7 +223,7 @@ def render(site_id, data, locale, route, args, *, public=None):
                           f'<p>{h(candidate or t["no_stock"])}</p>{request_link({"item":item["id"]},"small-link")}</div></article>')
         return '<div class="cards">' + ("".join(result) or f'<p>{h(t["empty"])}</p>') + '</div>'
 
-    def catalog():
+    def catalog(show_all=False):
         if page == "market" and search_entry:
             return link(url("catalog"),t["browse"],"small-link")
         items = public_catalog
@@ -239,11 +240,11 @@ def render(site_id, data, locale, route, args, *, public=None):
                     if category else "")
             return f'<div class="detail">{picture(current)}<div>{chip}<p>{h(t["no_stock"])}</p><dl>{specs}</dl>{request_link({"item":entity},"button")}</div></div>'
         if page == "home":
+            if show_all or (not show_categories and public is not None):
+                return f'<div class="section-head" id="products"><h2>{h(t["catalog"])}</h2></div>' + cards(items)
             with_image = [x for x in items if x["media"]]
             prioritized = [x for x in items if x.get("featured") or any(
                 f["visibility"] == "private" and f["type"] == "number" and x["attributes"].get(f["key"]) == 0 for f in fields)]
-            if not show_categories and public is not None:
-                return f'<div class="section-head" id="products"><h2>{h(t["catalog"])}</h2></div>' + cards(items)
             return f'<div class="section-head"><h2>{h(t["featured"])}</h2>{link(url("catalog"),t["browse"],"small-link")}</div>' + cards((prioritized or with_image or items)[:8])
         options = []
         for f in filters:
@@ -575,7 +576,7 @@ def render(site_id, data, locale, route, args, *, public=None):
             ) + '</div>'
     if page == "detail":
         body += answer_section
-    def home_extras():
+    def home_extras(include_answers=True):
         """Procurement guide cards and a teaser of published answers (AEO hub) on the home page."""
         if public is None or page != "home" or not categories:
             return ""
@@ -585,6 +586,8 @@ def render(site_id, data, locale, route, args, *, public=None):
             html += (f'<div class="section-title"><h2>{h(lt["guides"])}</h2></div><div class="guide-cards">' + "".join(
                 f'<a class="guide-card" href="{h(url(r))}"><strong>{h(localized[r]["heading"])}</strong>'
                 f'<span>{h(localized[r]["description"])}</span></a>' for r in guides) + '</div>')
+        if not include_answers:
+            return html
         answered = [(r, a) for r, entry in localized.items() if available(data, locale, r)
                     for a in entry.get("answers", [])]
         answered.sort(key=lambda pair: (not pair[0].startswith("guide/"), pair[0]))
@@ -645,7 +648,9 @@ def render(site_id, data, locale, route, args, *, public=None):
         return html
 
     if page == "home" and "home_components" in site:
-        components["process_overview"] = lambda: process(False)
+        components.update(home_products=lambda: catalog(show_all=True),
+                          home_guides=lambda: home_extras(include_answers=False),
+                          process_overview=lambda: process(False))
         body += "".join(components[name]() for name in site["home_components"])
     else:
         body += "".join((home_extras() + process(False) if name == "market_grid" and page == "home" else "")
