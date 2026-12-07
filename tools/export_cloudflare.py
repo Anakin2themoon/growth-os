@@ -60,6 +60,7 @@ def export(release, origin, output, name, aliases=(), state_file=None, traffic_d
     for path, content in release.figures.items():
         write(assets / "media" / release.site / path, content)
     write(assets / "style.css", Path(portal.__file__).with_name("style.css").read_bytes())
+    write(assets / "home-slideshow.js", Path(portal.__file__).with_name("home-slideshow.js").read_bytes())
     for path, content in seo.icon_files(release.data["site"]).items():
         write(assets / path, content)
     previous = json.loads(state_file.read_text(encoding="utf-8")) if state_file and state_file.exists() else {}
@@ -96,7 +97,7 @@ def export(release, origin, output, name, aliases=(), state_file=None, traffic_d
         "workers_dev": False, "preview_urls": False,
         "routes": [{"pattern": host, "custom_domain": True} for host in [urlsplit(origin).netloc, *aliases]],
         "assets": {"directory": "./assets", "binding": "ASSETS", "html_handling": "none",
-                   "run_worker_first": ["/*", "!/media/*", "!/style.css", "!/icons/*", "!/favicon.ico",
+                   "run_worker_first": ["/*", "!/media/*", "!/style.css", "!/home-slideshow.js", "!/icons/*", "!/favicon.ico",
                                         "!/apple-touch-icon.png", "!/site.webmanifest"]},
     }, indent=2))
     print(f"Exported {len(routes)} pages, {sum(routes.values())} sitemap URLs and {len(release.figures)} images; "

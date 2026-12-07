@@ -292,6 +292,8 @@ class PublicHandler(Handler):
             return self.json(200,{"status":"ok"})
         if route == ["style.css"]:
             return self.reply(200,Path(portal.__file__).with_name("style.css").read_bytes(),"text/css; charset=utf-8")
+        if route == ["home-slideshow.js"]:
+            return self.reply(200,Path(portal.__file__).with_name("home-slideshow.js").read_bytes(),"text/javascript; charset=utf-8")
         static = "/".join(route)
         if static in seo.ICON_FILES:
             files = getattr(release, "_icon_files", None)

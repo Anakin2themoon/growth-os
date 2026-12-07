@@ -177,6 +177,16 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .hero p { max-width: 40ch; margin-block: 16px 22px; color: var(--muted); font-size: 1.1rem; }
 .hero figure { border-top: 3px solid var(--accent); }
 .hero figure img { aspect-ratio: 16 / 9; }
+.home-slide[hidden], .home-slide-controls[hidden] { display: none; }
+.home-slideshow { min-inline-size: 0; }
+.home-slide figure { margin: 0; background: #fff; }
+.home-slide figure > a { display: block; }
+.home-slide-name { padding: 8px 12px 4px; color: var(--key); font-weight: 650; }
+.home-slide-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-block-start: 8px; }
+.home-slide-controls button { color: var(--key); background: #fff; border-color: var(--line); padding: 6px 10px; }
+.home-slide-controls button:hover { border-color: var(--key); }
+.home-slide-controls [data-toggle] { margin-inline-start: auto; }
+.home-slide-controls output { min-inline-size: 3.5em; text-align: center; font-variant-numeric: tabular-nums; }
 .buttons, .markets { gap: 9px; }
 .button.secondary { color: var(--key); background: transparent; }
 .portal .section-head { margin-block: 24px 12px; }
