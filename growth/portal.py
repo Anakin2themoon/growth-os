@@ -11,20 +11,6 @@ from .i18n import LABELS, LANGUAGE_NAV, TEXT, translations
 from .public_text import public_copy
 from .search_content import GUIDE, available, eligible
 
-SLIDESHOW_LABELS = {
-    "zh": ("上一张", "下一张", "暂停", "播放"),
-    "en": ("Previous", "Next", "Pause", "Play"),
-    "ru": ("Назад", "Далее", "Пауза", "Воспроизвести"),
-    "ar": ("السابق", "التالي", "إيقاف مؤقت", "تشغيل"),
-    "hy": ("Նախորդ", "Հաջորդ", "Դադար", "Նվագարկել"),
-    "kk": ("Алдыңғы", "Келесі", "Кідірту", "Ойнату"),
-    "uz": ("Oldingi", "Keyingi", "Pauza", "Ijro etish"),
-    "vi": ("Trước", "Tiếp theo", "Tạm dừng", "Phát"),
-    "th": ("ก่อนหน้า", "ถัดไป", "หยุดชั่วคราว", "เล่น"),
-    "id": ("Sebelumnya", "Berikutnya", "Jeda", "Putar"),
-    "ms": ("Sebelum", "Seterusnya", "Jeda", "Main"),
-}
-
 
 def h(value):
     return escape(str(value), quote=True)
@@ -324,7 +310,6 @@ def render(site_id, data, locale, route, args, *, public=None):
         return f'{account}<p>{h(t["privacy_body"])}</p><form class="rfq panel" method="post" action="{url("rfq")}"><input type="hidden" name="key" value="{uuid4().hex}">{tracking}{"".join(controls)}<button>{h(t["submit"])}</button></form>'
 
     def hero_slideshow(items):
-        previous, following, pause, play = SLIDESHOW_LABELS.get(locale, SLIDESHOW_LABELS["en"])
         slides = []
         for index, item in enumerate(items):
             name = product_name(item)
@@ -334,12 +319,7 @@ def render(site_id, data, locale, route, args, *, public=None):
             slides.append(f'<div class="home-slide"{hidden}>{photo}</div>')
         return (
             f'<div class="home-slideshow" aria-label="{h(t["catalog"])}">{"".join(slides)}'
-            f'<div class="home-slide-controls" hidden>'
-            f'<button type="button" data-prev>{h(previous)}</button>'
-            f'<output data-position aria-live="off">1 / {len(items)}</output>'
-            f'<button type="button" data-next>{h(following)}</button>'
-            f'<button type="button" data-toggle data-pause="{h(pause)}" data-play="{h(play)}">{h(pause)}</button>'
-            '</div></div><script src="/home-slideshow.js" defer></script>'
+            '</div><script src="/home-slideshow.js" defer></script>'
         )
 
     def hero():
