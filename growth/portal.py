@@ -13,7 +13,7 @@ from .public_text import public_copy
 from .search_content import GUIDE, available, eligible
 
 HOME_COMPONENTS = {"hero", "catalog_grid", "home_products", "home_guides",
-                   "market_grid", "facts", "cta", "process_overview"}
+                   "market_grid", "facts", "cta", "process_overview", "buyer_navigation"}
 
 
 def h(value):
@@ -383,9 +383,9 @@ def render(site_id, data, locale, route, args, *, public=None):
                 entries.append(f'<a class="chip market-language-link" href="{h(f"{prefix}/{language}/{target}")}" '
                                f'hreflang="{h(language)}"><span lang="{h(language)}">{h(name)}</span>'
                                f'<small lang="{h(language)}">{h(LABELS[language])}</small></a>')
-        listing = '<div class="markets">' + "".join(entries) + '</div>'
+        listing = '<div class="markets market-directory">' + "".join(entries) + '</div>'
         if page == "home":
-            return f'<div class="section-head"><h2>{h(t["markets"])}</h2>{link(url("markets"),t["markets"],"small-link")}</div>{listing}'
+            return f'<section class="home-markets"><div class="section-head"><h2>{link(url("markets"), t["markets"])}</h2></div>{listing}</section>'
         return f'<p>{h(t["market_body"])}</p>{listing}'
 
     def contact_channels(cls=""):
@@ -648,8 +648,21 @@ def render(site_id, data, locale, route, args, *, public=None):
                      f'<thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table></div>{note}</section>')
         return html
 
+    def buyer_navigation():
+        destinations = [("resources", lt["guides"])]
+        workflow = data.get("process") or {}
+        if workflow.get("steps"):
+            destinations.append(("about", workflow["heading"][locale]))
+        panels = []
+        for target, label in destinations:
+            if not available(data, locale, target):
+                continue
+            destination = url(target) + ("#process" if target == "about" else "")
+            panels.append(f'<a href="{h(destination)}"><h2>{h(label)}</h2><span aria-hidden="true">→</span></a>')
+        return '<div class="buyer-navigation">' + "".join(panels) + '</div>' if panels else ""
+
     if page == "home" and "home_components" in site:
-        components.update(home_products=lambda: catalog(show_all=True),
+        components.update(buyer_navigation=buyer_navigation, home_products=lambda: catalog(show_all=True),
                           home_guides=lambda: home_extras(include_answers=False),
                           process_overview=lambda: process(False))
         body += "".join(components[name]() for name in site["home_components"])
@@ -671,6 +684,15 @@ def render(site_id, data, locale, route, args, *, public=None):
     if page == "resources" and region_field:
         body += f'<h2>{h(t["regions"])}</h2>' + catalog()
     related = search_entry.get("links",[])
+    if page == "resources" and public is not None:
+        guides = list(dict.fromkeys([r for r in related if GUIDE.fullmatch(r)] +
+                                    sorted(r for r in localized if GUIDE.fullmatch(r))))
+        guides = [r for r in guides if r in localized and available(data, locale, r)]
+        if guides:
+            body += '<div class="guide-cards resource-directory">' + "".join(
+                f'<a class="guide-card" href="{h(url(r))}"><strong>{h(localized[r]["heading"])}</strong>'
+                f'<span>{h(localized[r]["description"])}</span></a>' for r in guides) + '</div>'
+            related = [r for r in related if r not in guides]
     if related:
         body += f'<section class="search-related"><h2>{h(t["resources"])}</h2><ul>' + "".join(
             f'<li>{link(url(target),localized.get(target,{}).get("heading") or t.get(target,target))}</li>'
