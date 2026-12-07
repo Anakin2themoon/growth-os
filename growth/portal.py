@@ -38,7 +38,7 @@ def local_name(names, locale):
 
 
 COMPANY_DOCUMENTS = {
-    "zh": "企业资质", "en": "Company documents", "ru": "Документы компании",
+    "zh": "企业证照", "en": "Company documents", "ru": "Документы компании",
     "ar": "وثائق الشركة", "hy": "Ընկերության փաստաթղթերը",
 }
 
