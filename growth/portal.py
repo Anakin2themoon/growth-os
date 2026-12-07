@@ -112,6 +112,13 @@ def render(site_id, data, locale, route, args, *, public=None):
                       if public is None or available(data, locale, "detail/" + item["id"])]
     public_markets = [row for row in data["markets"]
                       if public is None or available(data, locale, "market/" + row["country_code"])]
+    directory_languages = tuple(dict.fromkeys((locale, site["default_locale"], *enabled)))
+    market_directory = []
+    for row in data["markets"]:
+        target = "market/" + row["country_code"]
+        language = next((key for key in directory_languages if public is None or available(data, key, target)), None)
+        if language:
+            market_directory.append((row, target, language))
     lt = layout_text(locale)
     categories = data.get("categories", [])
     category_of = {item: category for category in categories for item in category["items"]}
@@ -158,9 +165,9 @@ def render(site_id, data, locale, route, args, *, public=None):
             ping = f' ping="/go/{h(kind)}?{h(urlencode({"from": f"{base}/{route}"}))}"'
         return f'<a class="{h(cls)}" href="{h(target)}"{ping}>{h(label)}</a>'
 
-    def country_name(row):
-        market_entry = localized.get("market/" + row["country_code"],{})
-        return market_entry.get("label") or (row.get("name_zh",row["country_code"]) if locale == "zh" else row["country_code"])
+    def country_name(row, language=locale):
+        market_entry = data.get("search", {}).get(language, {}).get("market/" + row["country_code"], {})
+        return market_entry.get("label") or (row.get("name_zh",row["country_code"]) if language == "zh" else row["country_code"])
 
     def product_name(item):
         entry = localized.get("detail/" + item["id"], {})
@@ -313,7 +320,7 @@ def render(site_id, data, locale, route, args, *, public=None):
             return hero_html
         groups = grouped(public_catalog)
         stats = [(len(public_catalog), lt["stat_products"]), (len(groups) if show_categories else 0, lt["stat_categories"]),
-                 (len(public_markets), lt["stat_markets"]), (len(enabled), lt["stat_languages"])]
+                 (len(market_directory), lt["stat_markets"]), (len(enabled), lt["stat_languages"])]
         strip = '<dl class="stats-strip">' + "".join(
             f'<div><dt>{h(label)}</dt><dd>{value}</dd></div>' for value, label in stats if value) + '</dl>'
         tiles = []
@@ -338,11 +345,21 @@ def render(site_id, data, locale, route, args, *, public=None):
     def market_grid():
         if market:
             return f'<p>{h(t["market_body"])}</p>{request_link({"destination_country":entity},"button")}'
-        if not public_markets:
+        if not market_directory:
             return ""
+        entries = []
+        for row, target, language in market_directory:
+            name = country_name(row, language)
+            if language == locale:
+                entries.append(link(url(target), name, "chip"))
+            else:
+                entries.append(f'<a class="chip market-language-link" href="{h(f"{prefix}/{language}/{target}")}" '
+                               f'hreflang="{h(language)}"><span lang="{h(language)}">{h(name)}</span>'
+                               f'<small lang="{h(language)}">{h(LABELS[language])}</small></a>')
+        listing = '<div class="markets">' + "".join(entries) + '</div>'
         if page == "home":
-            return f'<div class="section-head"><h2>{h(t["markets"])}</h2>{link(url("markets"),t["markets"],"small-link")}</div>' + '<div class="markets">' + "".join(link(url("market/"+x["country_code"]),country_name(x),"chip") for x in public_markets[:8]) + '</div>'
-        return f'<p>{h(t["market_body"])}</p><div class="markets">' + "".join(link(url("market/"+x["country_code"]),country_name(x),"chip") for x in public_markets) + '</div>'
+            return f'<div class="section-head"><h2>{h(t["markets"])}</h2>{link(url("markets"),t["markets"],"small-link")}</div>{listing}'
+        return f'<p>{h(t["market_body"])}</p>{listing}'
 
     def contact_channels(cls=""):
         names = {"whatsapp": "WhatsApp", "telegram": "Telegram", "email": t["email"]}

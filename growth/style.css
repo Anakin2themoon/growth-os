@@ -214,6 +214,7 @@ figcaption { padding: 4px 8px; }
 .purchase-checklist li + li { margin-block-start: .4em; }
 .reply-window { max-width: 760px; font-weight: 650; }
 .chip { display: inline-block; padding: 6px 10px; border: 1px solid var(--line); background: #fff; }
+.market-language-link small { margin-inline-start: 6px; color: var(--muted); font-size: .75em; }
 .callout {
   display: flex;
   justify-content: space-between;
