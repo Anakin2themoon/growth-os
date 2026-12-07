@@ -553,13 +553,6 @@ def render(site_id, data, locale, route, args, *, public=None):
                 for r, a in answered[:4]) + '</div>')
         return html
 
-    def guide_card(step, number):
-        target = step.get("related")
-        if not target or not available(data, locale, target) or not localized.get(target, {}).get("heading"):
-            return ""
-        return (f'<a class="guide-card" href="{h(url(target))}"><span class="step-no">{number}</span>'
-                f'<div><span>{h(step["name"][locale])}</span><strong>{h(localized[target]["heading"])}</strong></div></a>')
-
     def process_backlink():
         """On a guide page, link back to the first process step that cites it."""
         steps = (data.get("process") or {}).get("steps") or []
@@ -589,10 +582,7 @@ def render(site_id, data, locale, route, args, *, public=None):
             + "".join(f'<li><span>{h(node[locale])}</span></li>' for node in f["nodes"]) + '</ol></div>'
             for f in data["process"].get("flows", []))
         flows = f'<div class="process-flows">{flows}</div>' if flows else ""
-        guides = "".join(guide_card(s, n) for n, s in enumerate(steps, 1))
-        guide_index = (f'<section class="process-guides"><h3>{h(lt["guides"])}</h3>'
-                       f'<div class="guide-cards">{guides}</div></section>') if guides else ""
-        return f'<section class="process" id="process">{heading}<ol class="process-steps">{rows}</ol>{guide_index}{flows}</section>'
+        return f'<section class="process" id="process">{heading}<ol class="process-steps">{rows}</ol>{flows}</section>'
 
     def process_tables():
         """Reference tables (responsibilities, costs) as real tables: answer engines lift rows verbatim."""

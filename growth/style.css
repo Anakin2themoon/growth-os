@@ -445,12 +445,6 @@ summary { cursor: pointer; }
 .process-steps dt { color: var(--muted); font-size: .78rem; }
 .process-steps dd + dt { margin-block-start: 7px; }
 .process-steps dd { margin: 0; }
-.process-guides { margin-block: 26px 0; padding: clamp(14px, 2.5vw, 24px); border-radius: 8px; background: #edf2ed; }
-.process-guides h3 { margin-block-end: 12px; }
-.process-guides .guide-card { grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 10px;
-  border-top-width: 1px; border-radius: 5px; }
-.process-guides .guide-card .step-no { background: var(--key); color: #fff; }
-.process-guides .guide-card strong { display: block; margin-block-start: 3px; overflow-wrap: anywhere; }
 .question-list p { margin: 6px 0 8px; color: var(--muted); font-size: .88rem; }
 .portal footer.site-footer { display: block; margin-top: 40px; padding-block: 30px 22px; border-top: 3px solid var(--accent); }
 .footer-columns { display: grid; grid-template-columns: 1.4fr repeat(3, minmax(0, 1fr)); gap: 24px; }
