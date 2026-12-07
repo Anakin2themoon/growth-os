@@ -194,7 +194,7 @@ def render(site_id, data, locale, route, args, *, public=None):
                         credits.append(f'{link(source, p["author"])} ({link(license_url, p["license"])})')
                 caption = (f'<details class="photo-credit"><summary>{h(CREDIT_LABEL.get(locale, CREDIT_LABEL["en"]))}</summary>'
                            f'{" · ".join(credits)} · {h(IMAGE_EDIT.get(locale, IMAGE_EDIT["en"]))}</details>') if credits else ""
-            description = f'<figcaption>{caption}</figcaption>' if show_credit and caption else ""
+            description = f'<figcaption>{caption}</figcaption>' if public is None and show_credit and caption else ""
             def image_link(image):
                 destination = target or (url("detail/" + item["id"]) if detail_link else None)
                 if destination:
@@ -219,7 +219,7 @@ def render(site_id, data, locale, route, args, *, public=None):
         for item in items:
             name = product_name(item)
             candidate = item["attributes"].get(region_field["key"]) if region_field else None
-            photo = picture(item, detail_link=True, show_credit=public is None or page != "home")
+            photo = picture(item, detail_link=True)
             result.append(f'<article class="card">{photo}<div class="card-body"><h3>{link(url("detail/" + item["id"]), name)}</h3>'
                           f'<p>{h(candidate or t["no_stock"])}</p>{request_link({"item":item["id"]},"small-link")}</div></article>')
         return '<div class="cards">' + ("".join(result) or f'<p>{h(t["empty"])}</p>') + '</div>'
@@ -530,10 +530,7 @@ def render(site_id, data, locale, route, args, *, public=None):
                 if target:
                     image = f'<a href="{h(target)}">{image}</a>'
                 return (f'<figure>{image}</figure><div class="spec-card-body"><h2>{heading}</h2>'
-                        f'<p class="spec-photo-label">{h(label)}</p>'
-                        f'<details class="photo-credit"><summary>{h(CREDIT_LABEL.get(locale, CREDIT_LABEL["en"]))}</summary>'
-                        f'{link(photo["source_url"], photo["author"])} · {link(photo["license_url"], photo["license"])} · '
-                        f'{h(IMAGE_EDIT.get(locale, IMAGE_EDIT["en"]))}</details></div>')
+                        f'<p class="spec-photo-label">{h(label)}</p></div>')
             if section.get("photo_product"):
                 item = next((i for i in data["catalog"] if i["id"] == section["photo_product"]), None)
                 if item:
@@ -670,6 +667,31 @@ def render(site_id, data, locale, route, args, *, public=None):
         body += "".join((home_extras() + process(False) if name == "market_grid" and page == "home" else "")
                         + components[name]()
                         for name in blueprint["components"] if name != "rfq" or (page != "detail" and not contact_only))
+    def media_attributions():
+        photos = {
+            photo["path"]: (product_name(item), photo)
+            for item in public_catalog
+            for photo in item["media"]
+            if photo.get("provenance") == "licensed_reference"
+        }
+        photos.update((photo["path"], (photo["labels"][locale], photo))
+                      for photo in data.get("guide_photos", {}).values())
+        rows = []
+        for path, (label, photo) in photos.items():
+            source = media_link(photo.get("source_url"))
+            license_url = media_link(photo.get("license_url"))
+            if source and license_url and photo.get("author") and photo.get("license"):
+                image_url = f'/media/{site_id}/{quote(path, safe="/")}'
+                rows.append(
+                    f'<li>{link(image_url, label)} · {link(source, photo["author"])} · '
+                    f'{link(license_url, photo["license"])} · {h(IMAGE_EDIT.get(locale, IMAGE_EDIT["en"]))}</li>'
+                )
+        if not rows:
+            return ""
+        heading = CREDIT_LABEL.get(locale, CREDIT_LABEL["en"])
+        return (f'<section class="search-related" id="photo-credits"><h2>{h(heading)}</h2>'
+                f'<ul>{"".join(rows)}</ul></section>')
+
     if page == "about":
         body += process(True)
     if page in {"about", "guide"}:
@@ -679,6 +701,8 @@ def render(site_id, data, locale, route, args, *, public=None):
     body += documents()
     if page in {"privacy", "terms"} and "content_list" not in blueprint["components"]:
         body += content_list()
+    if page == "privacy" and public is not None:
+        body += media_attributions()
     if market and "market_grid" not in blueprint["components"]:
         body += market_grid()
     if page == "resources" and region_field:
