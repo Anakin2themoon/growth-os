@@ -1,5 +1,6 @@
 import json
 from html import escape
+from itertools import zip_longest
 from urllib.parse import quote, urlencode, urlsplit
 from uuid import uuid4
 
@@ -311,12 +312,14 @@ def render(site_id, data, locale, route, args, *, public=None):
 
     def hero_slideshow(items):
         slides = []
-        for index, item in enumerate(items):
-            name = product_name(item)
-            caption = f'<div class="home-slide-name">{link(url("detail/" + item["id"]), name)}</div>'
-            photo = picture(dict(item, media=item["media"][:1]), detail_link=True, after_image=caption, lazy=index > 0)
-            hidden = " hidden" if index else ""
-            slides.append(f'<div class="home-slide"{hidden}>{photo}</div>')
+        for photos in zip_longest(*(item["media"] for item in items)):
+            for item, media in zip(items, photos, strict=True):
+                if media is None:
+                    continue
+                caption = f'<div class="home-slide-name">{link(url("detail/" + item["id"]), product_name(item))}</div>'
+                photo = picture(dict(item, media=[media]), detail_link=True, after_image=caption, lazy=bool(slides))
+                hidden = " hidden" if slides else ""
+                slides.append(f'<div class="home-slide"{hidden}>{photo}</div>')
         return (
             f'<div class="home-slideshow" aria-label="{h(t["catalog"])}">{"".join(slides)}'
             '</div><script src="/home-slideshow.js" defer></script>'
@@ -324,7 +327,7 @@ def render(site_id, data, locale, route, args, *, public=None):
 
     def hero():
         photos = [x for x in public_catalog if x["media"]]
-        if public is not None and len(photos) > 1:
+        if public is not None and sum(len(item["media"]) for item in photos) > 1:
             image = hero_slideshow(photos)
         else:
             image = picture(photos[0]) if photos else ""

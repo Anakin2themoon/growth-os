@@ -10,7 +10,7 @@ for (const slideshow of document.querySelectorAll(".home-slideshow")) {
     const current = slides[index];
     if (!reducedMotion.matches && !document.hidden
         && !current.matches(":hover, :focus-within") && !current.querySelector("details[open]")) {
-      timer = setTimeout(advance, 4500);
+      timer = setTimeout(advance, 2000);
     }
   }
 
