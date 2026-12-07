@@ -219,7 +219,8 @@ def render(site_id, data, locale, route, args, *, public=None):
         for item in items:
             name = product_name(item)
             candidate = item["attributes"].get(region_field["key"]) if region_field else None
-            result.append(f'<article class="card">{picture(item, detail_link=True)}<div class="card-body"><h3>{link(url("detail/" + item["id"]), name)}</h3>'
+            photo = picture(item, detail_link=True, show_credit=public is None or page != "home")
+            result.append(f'<article class="card">{photo}<div class="card-body"><h3>{link(url("detail/" + item["id"]), name)}</h3>'
                           f'<p>{h(candidate or t["no_stock"])}</p>{request_link({"item":item["id"]},"small-link")}</div></article>')
         return '<div class="cards">' + ("".join(result) or f'<p>{h(t["empty"])}</p>') + '</div>'
 
