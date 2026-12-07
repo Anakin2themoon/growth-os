@@ -205,6 +205,13 @@ class Release:
                        for name in brand_names.values())):
             raise ValueError("Invalid localized public brand names")
         settings = {key:site[key] for key in ("theme","rfq_fields","default_locale")}
+        if "home_components" in config:
+            home = config["home_components"]
+            if (not isinstance(home, list) or not home
+                    or any(not isinstance(name, str) or name not in portal.HOME_COMPONENTS for name in home)
+                    or len(home) != len(set(home))):
+                raise ValueError("Invalid public home components")
+            settings["home_components"] = home
         navigation_labels = config.get("navigation_labels", {})
         if (not isinstance(navigation_labels, dict) or set(navigation_labels) - set(site["navigation"])
                 or any(not isinstance(labels, dict) or set(labels) - set(self.locales)

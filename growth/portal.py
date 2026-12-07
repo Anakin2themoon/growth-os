@@ -12,6 +12,8 @@ from .i18n import LABELS, LANGUAGE_NAV, TEXT, translations
 from .public_text import public_copy
 from .search_content import GUIDE, available, eligible
 
+HOME_COMPONENTS = {"hero", "catalog_grid", "market_grid", "facts", "cta", "process_overview"}
+
 
 def h(value):
     return escape(str(value), quote=True)
@@ -640,9 +642,13 @@ def render(site_id, data, locale, route, args, *, public=None):
                      f'<thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table></div>{note}</section>')
         return html
 
-    body += "".join((home_extras() + process(False) if name == "market_grid" and page == "home" else "")
-                    + components[name]()
-                    for name in blueprint["components"] if name != "rfq" or (page != "detail" and not contact_only))
+    if page == "home" and "home_components" in site:
+        components["process_overview"] = lambda: process(False)
+        body += "".join(components[name]() for name in site["home_components"])
+    else:
+        body += "".join((home_extras() + process(False) if name == "market_grid" and page == "home" else "")
+                        + components[name]()
+                        for name in blueprint["components"] if name != "rfq" or (page != "detail" and not contact_only))
     if page == "about":
         body += process(True)
     if page in {"about", "guide"}:
