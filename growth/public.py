@@ -212,6 +212,10 @@ class Release:
                     or len(home) != len(set(home))):
                 raise ValueError("Invalid public home components")
             settings["home_components"] = home
+        home_statistics = config.get("home_statistics", True)
+        if type(home_statistics) is not bool:
+            raise ValueError("Invalid public home statistics setting")
+        settings["home_statistics"] = home_statistics
         navigation_labels = config.get("navigation_labels", {})
         if (not isinstance(navigation_labels, dict) or set(navigation_labels) - set(site["navigation"])
                 or any(not isinstance(labels, dict) or set(labels) - set(self.locales)

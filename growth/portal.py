@@ -344,8 +344,10 @@ def render(site_id, data, locale, route, args, *, public=None):
         groups = grouped(public_catalog)
         stats = [(len(public_catalog), lt["stat_products"]), (len(groups) if show_categories else 0, lt["stat_categories"]),
                  (len(market_directory), lt["stat_markets"]), (len(enabled), lt["stat_languages"])]
-        strip = '<dl class="stats-strip">' + "".join(
-            f'<div><dt>{h(label)}</dt><dd>{value}</dd></div>' for value, label in stats if value) + '</dl>'
+        strip = ""
+        if site.get("home_statistics", True):
+            strip = '<dl class="stats-strip">' + "".join(
+                f'<div><dt>{h(label)}</dt><dd>{value}</dd></div>' for value, label in stats if value) + '</dl>'
         tiles = []
         for category, members in groups:
             if not category:
