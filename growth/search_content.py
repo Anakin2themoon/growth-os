@@ -179,6 +179,22 @@ def load_search_content(root, descriptor, locales, pages, search_only=()):
                 target = section.get("answer_id")
                 if target is not None and (not isinstance(target, str) or target not in answer_ids):
                     raise ValueError("Unknown guide section answer")
+            profile_ids = set()
+            for section in sections:
+                profile = section.get("profile")
+                if profile is None:
+                    continue
+                identifier = profile.get("id") if isinstance(profile, dict) else None
+                if (not isinstance(identifier, str) or not ANSWER_ID.fullmatch(identifier)
+                        or identifier in profile_ids or profile.get("lang") not in locales):
+                    raise ValueError("Invalid specification profile")
+                profile_ids.add(identifier)
+                fields = profile.get("fields")
+                if (not isinstance(fields, list) or not 1 <= len(fields) <= 32
+                        or any(not isinstance(row, list) or len(row) != 2
+                               or any(not isinstance(cell, str) or not 0 < len(cell.strip()) <= limit
+                                      for cell, limit in zip(row, (160, 1800))) for row in fields)):
+                    raise ValueError("Invalid specification profile fields")
     return data
 
 

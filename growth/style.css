@@ -474,6 +474,10 @@ summary { cursor: pointer; }
 .detail dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0 0 16px; }
 .detail dt { color: var(--muted); font-size: .88rem; }
 .detail dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+@media (max-width: 440px) {
+  .detail dl { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+  .detail dd { margin-block-end: 6px; overflow-wrap: anywhere; }
+}
 .step-guide { margin: 6px 0 0; }
 
 .process-table { margin: 28px 0; }
@@ -528,4 +532,15 @@ summary { cursor: pointer; }
 .comparison-answers article { border: 0; padding: 0 16px 14px; max-width: 85ch; }
 .comparison-answers article:target { background: none; outline: 0; }
 .comparison-answers article .answer-links { margin-block-start: 12px; }
+.spec-profiles { display: grid; gap: 8px; margin-block: 24px; }
+.spec-profile { min-inline-size: 0; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+.spec-profile summary, .spec-profile h2 { padding: 12px 16px; color: var(--key); }
+.spec-profile summary { cursor: pointer; }
+.spec-profile summary h3 { display: inline; font-size: 1rem; }
+.spec-profile .profile-content { padding: 0 16px 12px; scroll-margin-block-start: 16px; }
+.spec-profile dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); margin: 0; gap: 0 16px; }
+.spec-profile dl > div { padding-block: 8px; border-block-start: 1px solid var(--line); min-inline-size: 0; }
+.spec-profile dt { font-weight: 650; font-size: .84rem; color: var(--key); }
+.spec-profile dd { margin: 4px 0 0; white-space: pre-line; overflow-wrap: anywhere; }
+.search-content:has(.spec-profile) { max-width: none; }
 @media (max-width: 660px) { .spec-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

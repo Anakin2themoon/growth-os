@@ -424,7 +424,8 @@ def render(site_id, data, locale, route, args, *, public=None):
                 references.append(link("#specifications", search_entry["heading"]))
             related = answer["related_route"]
             if related:
-                references.append(link(url(related), localized.get(related, {}).get("heading") or t.get(related, related)))
+                context = {"item": entity} if related == "contact" and page == "detail" else None
+                references.append(link(url(related, context), localized.get(related, {}).get("heading") or t.get(related, related)))
             for source in answer["sources"]:
                 references.append(link(source["url"], source["label"]))
             links_html = f'<p class="answer-links">{" · ".join(references)}</p>' if references else ""
@@ -447,14 +448,31 @@ def render(site_id, data, locale, route, args, *, public=None):
     sections = search_entry.get("sections",[])
     if sections:
         items_by_id = {item["id"]: item for item in public_catalog}
-        def comparison_card(section):
+        def section_target(section):
+            if section.get("profile"):
+                return "#profile-" + section["profile"]["id"]
+            return "#answer-" + section["answer_id"] if section.get("answer_id") else None
+
+        def profile_panel(section, collapsed=False):
+            profile = section["profile"]
+            heading = h(section["heading"])
+            fields = "".join(f'<div><dt>{h(label)}</dt><dd>{h(value)}</dd></div>'
+                             for label, value in profile["fields"])
             answer = section.get("answer_id")
-            target = "#answer-" + answer if answer else ""
+            question = link("#answer-" + answer, lt["read_answer"], "small-link") if answer else ""
+            content = (f'<div id="profile-{h(profile["id"])}" class="profile-content">'
+                       f'<dl lang="{h(profile["lang"])}">{fields}</dl>{question}</div>')
+            if collapsed:
+                return f'<details class="spec-profile"><summary><h3>{heading}</h3></summary>{content}</details>'
+            return f'<section class="spec-profile"><h2>{heading}</h2>{content}</section>'
+
+        def comparison_card(section):
+            target = section_target(section)
             heading = link(target, section["heading"]) if target else h(section["heading"])
             return f'<section>{section_cards(section, heading)}</section>'
 
         def section_cards(section, heading=""):
-            target = "#answer-" + section["answer_id"] if section.get("answer_id") else None
+            target = section_target(section)
             photo = data.get("guide_photos", {}).get(section.get("photo"))
             if photo:
                 label = photo["labels"][locale]
@@ -493,6 +511,9 @@ def render(site_id, data, locale, route, args, *, public=None):
             body += (f'<section id="specifications" class="process-table"><div class="table-scroll" tabindex="0">'
                      f'<table><caption>{h(search_entry["heading"])}</caption><thead><tr>{headers}</tr></thead>'
                      f'<tbody>{rows}</tbody></table></div></section>')
+            profiles = [profile_panel(s, collapsed=True) for s in sections if s.get("profile")]
+            if profiles:
+                body += f'<div class="spec-profiles">{"".join(profiles)}</div>'
             if notes:
                 rows = "".join(f'<tr><th scope="row">{h(label)}</th><td>{h(detail)}</td></tr>'
                                for label, detail in notes["rows"])
@@ -501,7 +522,9 @@ def render(site_id, data, locale, route, args, *, public=None):
             body += answer_section
         else:
             body += '<div class="search-content">' + "".join(
-                f'<section><h2>{h(section["heading"])}</h2><p>{h(section["body"])}</p>{section_cards(section)}</section>' for section in sections
+                profile_panel(section) if section.get("profile") else
+                f'<section><h2>{h(section["heading"])}</h2><p>{h(section["body"])}</p>{section_cards(section)}</section>'
+                for section in sections
             ) + '</div>'
     if page == "detail":
         body += answer_section
