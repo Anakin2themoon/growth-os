@@ -216,6 +216,10 @@ class Release:
         if type(home_statistics) is not bool:
             raise ValueError("Invalid public home statistics setting")
         settings["home_statistics"] = home_statistics
+        central_credits = config.get("central_photo_credits", False)
+        if type(central_credits) is not bool:
+            raise ValueError("Invalid public photo credit setting")
+        settings["central_photo_credits"] = central_credits
         navigation_labels = config.get("navigation_labels", {})
         if (not isinstance(navigation_labels, dict) or set(navigation_labels) - set(site["navigation"])
                 or any(not isinstance(labels, dict) or set(labels) - set(self.locales)
