@@ -174,7 +174,7 @@ def render(site_id, data, locale, route, args, *, public=None):
         entry = localized.get("detail/" + item["id"], {})
         return entry.get("label") or local_name(item["names"], locale)
 
-    def picture(item, detail_link=False, target=None, after_image="", lazy=False):
+    def picture(item, detail_link=False, target=None, after_image="", lazy=False, show_credit=True):
         if item and item["media"]:
             photos = item["media"]
             photo = photos[0]
@@ -191,7 +191,7 @@ def render(site_id, data, locale, route, args, *, public=None):
                         credits.append(f'{link(source, p["author"])} ({link(license_url, p["license"])})')
                 caption = (f'<details class="photo-credit"><summary>{h(CREDIT_LABEL.get(locale, CREDIT_LABEL["en"]))}</summary>'
                            f'{" · ".join(credits)} · {h(IMAGE_EDIT.get(locale, IMAGE_EDIT["en"]))}</details>') if credits else ""
-            description = f'<figcaption>{caption}</figcaption>' if caption else ""
+            description = f'<figcaption>{caption}</figcaption>' if show_credit and caption else ""
             def image_link(image):
                 destination = target or (url("detail/" + item["id"]) if detail_link else None)
                 if destination:
@@ -317,7 +317,8 @@ def render(site_id, data, locale, route, args, *, public=None):
                 if media is None:
                     continue
                 caption = f'<div class="home-slide-name">{link(url("detail/" + item["id"]), product_name(item))}</div>'
-                photo = picture(dict(item, media=[media]), detail_link=True, after_image=caption, lazy=bool(slides))
+                photo = picture(dict(item, media=[media]), detail_link=True, after_image=caption,
+                                lazy=bool(slides), show_credit=False)
                 hidden = " hidden" if slides else ""
                 slides.append(f'<div class="home-slide"{hidden}>{photo}</div>')
         return (

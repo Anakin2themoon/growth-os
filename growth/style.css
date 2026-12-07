@@ -178,7 +178,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .hero figure { border-top: 3px solid var(--accent); }
 .hero figure img { aspect-ratio: 16 / 9; }
 .home-slide[hidden] { display: none; }
-.home-slideshow { min-inline-size: 0; }
+.home-slideshow { position: relative; min-inline-size: 0; }
+.home-slide { position: relative; z-index: 1; }
+.home-slide.is-outgoing { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
 .home-slide figure { margin: 0; background: #fff; }
 .home-slide figure > a { display: block; }
 .home-slide-name { padding: 8px 12px 4px; color: var(--key); font-weight: 650; }

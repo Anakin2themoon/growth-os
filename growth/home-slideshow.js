@@ -8,21 +8,27 @@ for (const slideshow of document.querySelectorAll(".home-slideshow")) {
   function schedule() {
     clearTimeout(timer);
     const current = slides[index];
-    if (!reducedMotion.matches && !document.hidden
-        && !current.matches(":hover, :focus-within") && !current.querySelector("details[open]")) {
+    if (!reducedMotion.matches && !document.hidden && !current.matches(":hover, :focus-within")) {
       timer = setTimeout(advance, 2000);
     }
   }
 
   function advance() {
-    slides[index].hidden = true;
+    const outgoing = slides[index];
     index = (index + 1) % slides.length;
-    slides[index].hidden = false;
-    if (!reducedMotion.matches) {
-      slides[index].querySelector("img").animate([{ opacity: 0.65 }, { opacity: 1 }], {
-        duration: 250, easing: "ease-out",
-      });
-    }
+    const incoming = slides[index];
+    outgoing.classList.add("is-outgoing");
+    outgoing.inert = true;
+    incoming.hidden = false;
+    const fade = incoming.animate([{ opacity: 0 }, { opacity: 1 }], {
+      duration: 420, easing: "ease-in-out",
+    });
+    const finish = () => {
+      outgoing.hidden = true;
+      outgoing.classList.remove("is-outgoing");
+      outgoing.inert = false;
+    };
+    fade.finished.then(finish, finish);
     slides[(index + 1) % slides.length].querySelector("img").loading = "eager";
     schedule();
   }
@@ -32,7 +38,6 @@ for (const slideshow of document.querySelectorAll(".home-slideshow")) {
     slide.addEventListener("mouseleave", schedule);
     slide.addEventListener("focusin", () => clearTimeout(timer));
     slide.addEventListener("focusout", () => setTimeout(schedule, 0));
-    slide.querySelector("details")?.addEventListener("toggle", schedule);
   }
   document.addEventListener("visibilitychange", schedule);
   reducedMotion.addEventListener("change", schedule);
