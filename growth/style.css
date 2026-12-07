@@ -538,9 +538,10 @@ summary { cursor: pointer; }
 .spec-profile summary { cursor: pointer; }
 .spec-profile summary h3 { display: inline; font-size: 1rem; }
 .spec-profile .profile-content { padding: 0 16px 12px; scroll-margin-block-start: 16px; }
-.spec-profile dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); margin: 0; gap: 0 16px; }
-.spec-profile dl > div { padding-block: 8px; border-block-start: 1px solid var(--line); min-inline-size: 0; }
-.spec-profile dt { font-weight: 650; font-size: .84rem; color: var(--key); }
-.spec-profile dd { margin: 4px 0 0; white-space: pre-line; overflow-wrap: anywhere; }
+.spec-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); margin: 0; gap: 0 16px; }
+.spec-fields > div { padding-block: 8px; border-block-start: 1px solid var(--line); min-inline-size: 0; }
+.spec-fields dt { font-weight: 650; font-size: .84rem; color: var(--key); }
+.spec-fields dd { margin: 4px 0 0; white-space: pre-line; overflow-wrap: anywhere; }
+.purchase-answers .spec-fields { margin-block: 10px; }
 .search-content:has(.spec-profile) { max-width: none; }
 @media (max-width: 660px) { .spec-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

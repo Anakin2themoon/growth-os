@@ -70,7 +70,7 @@ def valid_source(source):
             and isinstance(label, str) and 0 < len(label.strip()) <= 160)
 
 
-def normalize_answers(entry, allowed, seen):
+def normalize_answers(entry, allowed, seen, profiles):
     answers = entry.get("answers", [])
     if not isinstance(answers, list) or len(answers) > 20:
         raise ValueError("Invalid answer list")
@@ -100,8 +100,19 @@ def normalize_answers(entry, allowed, seen):
         sources = answer.get("sources", [answer["source"]] if "source" in answer else [])
         if not isinstance(sources, list) or len(sources) > 8 or any(not valid_source(source) for source in sources):
             raise ValueError("Invalid answer source")
-        normalized.append(dict(id=identifier, question=question.strip(), description=description.strip(),
-                               related_route=related, sources=sources))
+        row = dict(id=identifier, question=question.strip(), description=description.strip(),
+                   related_route=related, sources=sources)
+        if "profile_id" in answer or "field_labels" in answer:
+            profile_id, labels = answer.get("profile_id"), answer.get("field_labels")
+            profile = profiles.get(profile_id) if isinstance(profile_id, str) else None
+            if not profile or not isinstance(labels, list) or not 1 <= len(labels) <= 32:
+                raise ValueError("Invalid answer profile reference")
+            fields = dict(profile["fields"])
+            if (any(not isinstance(label, str) or label not in fields for label in labels)
+                    or len(set(labels)) != len(labels)):
+                raise ValueError("Unknown or duplicate answer field")
+            row.update(fields=[[label, fields[label]] for label in labels], fields_lang=profile["lang"])
+        normalized.append(row)
     entry["answers"] = normalized
 
 
@@ -173,28 +184,30 @@ def load_search_content(root, descriptor, locales, pages, search_only=()):
             for source in entry.get("sources", []):
                 if not valid_source(source):
                     raise ValueError("Invalid search content source")
-            normalize_answers(entry, allowed, seen_answers)
-            answer_ids = {answer["id"] for answer in entry.get("answers", [])}
-            for section in sections:
-                target = section.get("answer_id")
-                if target is not None and (not isinstance(target, str) or target not in answer_ids):
-                    raise ValueError("Unknown guide section answer")
-            profile_ids = set()
+            profiles = {}
             for section in sections:
                 profile = section.get("profile")
                 if profile is None:
                     continue
                 identifier = profile.get("id") if isinstance(profile, dict) else None
                 if (not isinstance(identifier, str) or not ANSWER_ID.fullmatch(identifier)
-                        or identifier in profile_ids or profile.get("lang") not in locales):
+                        or identifier in profiles or profile.get("lang") not in locales):
                     raise ValueError("Invalid specification profile")
-                profile_ids.add(identifier)
                 fields = profile.get("fields")
                 if (not isinstance(fields, list) or not 1 <= len(fields) <= 32
                         or any(not isinstance(row, list) or len(row) != 2
                                or any(not isinstance(cell, str) or not 0 < len(cell.strip()) <= limit
                                       for cell, limit in zip(row, (160, 1800))) for row in fields)):
                     raise ValueError("Invalid specification profile fields")
+                if len(dict(fields)) != len(fields):
+                    raise ValueError("Duplicate specification field")
+                profiles[identifier] = profile
+            normalize_answers(entry, allowed, seen_answers, profiles)
+            answer_ids = {answer["id"] for answer in entry.get("answers", [])}
+            for section in sections:
+                target = section.get("answer_id")
+                if target is not None and (not isinstance(target, str) or target not in answer_ids):
+                    raise ValueError("Unknown guide section answer")
     return data
 
 

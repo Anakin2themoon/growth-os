@@ -416,6 +416,11 @@ def render(site_id, data, locale, route, args, *, public=None):
     answers = search_entry.get("answers", [])
     comparison = search_entry.get("comparison")
     answer_section = ""
+
+    def field_list(fields, language):
+        rows = "".join(f'<div><dt>{h(label)}</dt><dd>{h(value)}</dd></div>' for label, value in fields)
+        return f'<dl class="spec-fields" lang="{h(language)}">{rows}</dl>'
+
     if answers:
         articles = []
         for answer in answers:
@@ -429,14 +434,15 @@ def render(site_id, data, locale, route, args, *, public=None):
             for source in answer["sources"]:
                 references.append(link(source["url"], source["label"]))
             links_html = f'<p class="answer-links">{" · ".join(references)}</p>' if references else ""
-            paragraphs = "".join(f'<p>{h(line)}</p>' for line in answer["description"].splitlines() if line.strip())
+            content = (field_list(answer["fields"], answer["fields_lang"]) if answer.get("fields") else
+                       "".join(f'<p>{h(line)}</p>' for line in answer["description"].splitlines() if line.strip()))
             identifier = f'answer-{h(answer["id"])}'
             question = h(answer["question"])
             if comparison:
                 articles.append(f'<details><summary><h3>{question}</h3></summary>'
-                                f'<article id="{identifier}">{paragraphs}{links_html}</article></details>')
+                                f'<article id="{identifier}">{content}{links_html}</article></details>')
             else:
-                articles.append(f'<article id="{identifier}"><h3>{question}</h3>{paragraphs}{links_html}</article>')
+                articles.append(f'<article id="{identifier}"><h3>{question}</h3>{content}{links_html}</article>')
         attributes = ('id="purchase-answers" class="purchase-answers comparison-answers"'
                       if comparison else 'class="purchase-answers"')
         answer_section = (f'<section {attributes}>'
@@ -456,12 +462,11 @@ def render(site_id, data, locale, route, args, *, public=None):
         def profile_panel(section, collapsed=False):
             profile = section["profile"]
             heading = h(section["heading"])
-            fields = "".join(f'<div><dt>{h(label)}</dt><dd>{h(value)}</dd></div>'
-                             for label, value in profile["fields"])
+            fields = field_list(profile["fields"], profile["lang"])
             answer = section.get("answer_id")
             question = link("#answer-" + answer, lt["read_answer"], "small-link") if answer else ""
             content = (f'<div id="profile-{h(profile["id"])}" class="profile-content">'
-                       f'<dl lang="{h(profile["lang"])}">{fields}</dl>{question}</div>')
+                       f'{fields}{question}</div>')
             if collapsed:
                 return f'<details class="spec-profile"><summary><h3>{heading}</h3></summary>{content}</details>'
             return f'<section class="spec-profile"><h2>{heading}</h2>{content}</section>'
