@@ -225,6 +225,9 @@ def render(site_id, data, locale, route, args, *, public=None):
                           f'<p>{h(candidate or t["no_stock"])}</p>{request_link({"item":item["id"]},"small-link")}</div></article>')
         return '<div class="cards">' + ("".join(result) or f'<p>{h(t["empty"])}</p>') + '</div>'
 
+    def nav_label(destination):
+        return site.get("navigation_labels", {}).get(destination, {}).get(locale) or t.get(destination, destination)
+
     def catalog(show_all=False):
         if page == "market" and search_entry:
             return link(url("catalog"),t["browse"],"small-link")
@@ -243,7 +246,7 @@ def render(site_id, data, locale, route, args, *, public=None):
             return f'<div class="detail">{picture(current)}<div>{chip}<p>{h(t["no_stock"])}</p><dl>{specs}</dl>{request_link({"item":entity},"button")}</div></div>'
         if page == "home":
             if show_all or (not show_categories and public is not None):
-                return f'<div class="section-head" id="products"><h2>{h(t["catalog"])}</h2></div>' + cards(items)
+                return f'<div class="section-head" id="products"><h2>{h(nav_label("catalog"))}</h2></div>' + cards(items)
             with_image = [x for x in items if x["media"]]
             prioritized = [x for x in items if x.get("featured") or any(
                 f["visibility"] == "private" and f["type"] == "number" and x["attributes"].get(f["key"]) == 0 for f in fields)]
@@ -327,7 +330,7 @@ def render(site_id, data, locale, route, args, *, public=None):
                 hidden = " hidden" if slides else ""
                 slides.append(f'<div class="home-slide"{hidden}>{photo}</div>')
         return (
-            f'<div class="home-slideshow" aria-label="{h(t["catalog"])}">{"".join(slides)}'
+            f'<div class="home-slideshow" aria-label="{h(nav_label("catalog"))}">{"".join(slides)}'
             '</div><script src="/home-slideshow.js" defer></script>'
         )
 
@@ -731,9 +734,6 @@ def render(site_id, data, locale, route, args, *, public=None):
     if sources:
         body += '<ul class="search-sources">' + "".join(
             f'<li>{link(source["url"],source["label"])}</li>' for source in sources) + '</ul>'
-    def nav_label(destination):
-        return site.get("navigation_labels", {}).get(destination, {}).get(locale) or t.get(destination, destination)
-
     nav = "".join(link(url(p),nav_label(p),"active" if p==page else "") for p in site["navigation"])
     localized_groups = [key for key in enabled if available(data, key, route)]
     local_links = []
