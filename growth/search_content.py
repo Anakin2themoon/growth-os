@@ -148,7 +148,7 @@ def load_search_content(root, descriptor, locales, pages, search_only=()):
             if type(entry.get("indexable",True)) is not bool:
                 raise ValueError("Invalid search index setting")
             sections = entry.get("sections",[])
-            if len(sections)>12 or (GUIDE.fullmatch(route) and len(sections)<2):
+            if len(sections)>12 or (GUIDE.fullmatch(route) and len(sections)<2 and not entry.get("answers")):
                 raise ValueError("Invalid search content section count")
             if "comparison" in entry:
                 comparison = entry["comparison"]
