@@ -155,6 +155,7 @@ def load_search_content(root, descriptor, locales, pages, search_only=()):
                 columns = comparison.get("columns") if isinstance(comparison, dict) else None
                 rows = comparison.get("rows") if isinstance(comparison, dict) else None
                 if (not isinstance(columns, list) or not 2 <= len(columns) <= 12
+                        or type(comparison.get("show_gallery", True)) is not bool
                         or not isinstance(rows, list) or not rows or len(rows) != len(sections)
                         or any(not isinstance(row, list) or len(row) != len(columns) for row in rows)
                         or any(not isinstance(cell, str) or not cell.strip() or len(cell) > 1500

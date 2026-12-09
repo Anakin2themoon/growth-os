@@ -226,7 +226,10 @@ def render(site_id, data, locale, route, args, *, public=None):
         return '<div class="cards">' + ("".join(result) or f'<p>{h(t["empty"])}</p>') + '</div>'
 
     def nav_label(destination):
-        return site.get("navigation_labels", {}).get(destination, {}).get(locale) or t.get(destination, destination)
+        label = site.get("navigation_labels", {}).get(destination, {}).get(locale)
+        if GUIDE.fullmatch(destination):
+            return label or localized[destination]["heading"]
+        return label or t.get(destination, destination)
 
     def catalog(show_all=False):
         if page == "market" and search_entry:
@@ -557,8 +560,9 @@ def render(site_id, data, locale, route, args, *, public=None):
             if answers:
                 jump_links.append(link("#purchase-answers", search_entry["answer_heading"]))
             body += f'<nav class="spec-contents" aria-label="{h(lt["quick_links"])}">{"".join(jump_links)}</nav>'
-            body += '<div class="spec-gallery">' + "".join(
-                comparison_card(s) for s in sections) + '</div>'
+            if comparison.get("show_gallery", True):
+                body += '<div class="spec-gallery">' + "".join(
+                    comparison_card(s) for s in sections) + '</div>'
             headers = "".join(f'<th scope="col">{h(v)}</th>' for v in comparison["columns"])
             rows = "".join(f'<tr><th scope="row">{h(row[0])}</th>' +
                            "".join(f'<td>{h(v)}</td>' for v in row[1:]) + '</tr>' for row in comparison["rows"])
@@ -734,7 +738,8 @@ def render(site_id, data, locale, route, args, *, public=None):
     if sources:
         body += '<ul class="search-sources">' + "".join(
             f'<li>{link(source["url"],source["label"])}</li>' for source in sources) + '</ul>'
-    nav = "".join(link(url(p),nav_label(p),"active" if p==page else "") for p in site["navigation"])
+    nav = "".join(link(url(p), nav_label(p), "active" if p == route or p == page else "")
+                  for p in site["navigation"])
     localized_groups = [key for key in enabled if available(data, key, route)]
     local_links = []
     for key in enabled:

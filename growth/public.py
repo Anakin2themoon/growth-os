@@ -220,8 +220,14 @@ class Release:
         if type(central_credits) is not bool:
             raise ValueError("Invalid public photo credit setting")
         settings["central_photo_credits"] = central_credits
+        navigation = config.get("navigation", site["navigation"])
+        if (not isinstance(navigation, list) or not navigation
+                or any(not isinstance(route, str) or (route not in site["navigation"] and not GUIDE.fullmatch(route))
+                       for route in navigation)
+                or len(navigation) != len(set(navigation))):
+            raise ValueError("Invalid public navigation")
         navigation_labels = config.get("navigation_labels", {})
-        if (not isinstance(navigation_labels, dict) or set(navigation_labels) - set(site["navigation"])
+        if (not isinstance(navigation_labels, dict) or set(navigation_labels) - set(navigation)
                 or any(not isinstance(labels, dict) or set(labels) - set(self.locales)
                        or any(not isinstance(label, str) or not 0 < len(label.strip()) <= 80 for label in labels.values())
                        for labels in navigation_labels.values())):
@@ -229,7 +235,7 @@ class Release:
         settings.update(brand={"name":site["brand"]["name"]},locales=list(self.locales),fields=[],
                         brand_names=brand_names, search_only_locales=search_only,
                         navigation_labels=navigation_labels,
-                        navigation=[page for page in site["navigation"] if page != "rfq" or not self.contact_only],
+                        navigation=[page for page in navigation if page != "rfq" or not self.contact_only],
                         contact_reply_days=reply_days,
                         contact={k:v for k,v in site["contact"].items() if k in config["contact_channels"]})
         self.data = dict(site=settings,catalog=catalog,markets=data["markets"],pages=data["pages"],questions=[],company_documents=documents)
@@ -248,6 +254,9 @@ class Release:
         self.pages = {row["id"] for row in data["pages"]} - {"item","market","rfq","terms"}
         self.data["search"] = load_search_content(path.parent, config.get("search_content"), self.locales,
                                                   self.standard_paths, search_only)
+        if any(not available(self.data, locale, route) for locale in self.locales
+               for route in navigation if GUIDE.fullmatch(route)):
+            raise ValueError("Navigation guides must be published in every enabled language")
         required = set(settings["navigation"]) | {"home", "contact", "privacy"}
         if any(not required <= self.data["search"].get(locale, {}).keys() for locale in search_only):
             raise ValueError("A restricted locale must include its navigation and core pages")
