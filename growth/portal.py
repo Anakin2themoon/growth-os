@@ -140,6 +140,7 @@ def render(site_id, data, locale, route, args, *, public=None):
         return url("catalog") + "#cat-" + category["id"]
     page, _, entity = route.partition("/")
     page = page or "home"
+    resources_directory_only = page == "resources" and not site.get("show_resources_intro", True)
     blueprint = next((p for p in data["pages"] if p["id"] == page or (page == "detail" and p["type"] == "detail")), None)
     standalone_answers = GUIDE.fullmatch(route) and bool(search_entry.get("answers")) and not search_entry.get("sections")
     if GUIDE.fullmatch(route) and search_entry:
@@ -436,6 +437,8 @@ def render(site_id, data, locale, route, args, *, public=None):
                 f'{"".join(selected)}<ul>{fields}</ul></section>')
 
     def content_list():
+        if resources_directory_only:
+            return ""
         if page in {"privacy", "terms"}:
             return f'<p>{h(t["privacy_body"])}</p>'
         return f'<article><h2>{h(t["guide"])}</h2><p>{h(t["guide_body"])}</p></article>'
@@ -474,7 +477,9 @@ def render(site_id, data, locale, route, args, *, public=None):
                           and not site.get("show_about_intro", True)
                           and bool((data.get("process") or {}).get("steps")))
     body = ""
-    if page != "home" and not process_is_primary:
+    if resources_directory_only:
+        body = f'<h1 class="visually-hidden">{h(nav_label("resources"))}</h1>'
+    elif page != "home" and not process_is_primary:
         body = f'<div class="page-head"><h1>{h(title)}</h1></div>'
     answers = search_entry.get("answers", [])
     comparison = search_entry.get("comparison")

@@ -228,6 +228,10 @@ class Release:
         if type(show_about_intro) is not bool:
             raise ValueError("Invalid public about introduction setting")
         settings["show_about_intro"] = show_about_intro
+        show_resources_intro = config.get("show_resources_intro", True)
+        if type(show_resources_intro) is not bool:
+            raise ValueError("Invalid public resources introduction setting")
+        settings["show_resources_intro"] = show_resources_intro
         navigation = config.get("navigation", site["navigation"])
         standard_navigation = set(site["navigation"])
         if documents:
