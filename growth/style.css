@@ -386,6 +386,7 @@ summary { cursor: pointer; }
 .purchase-answers { display: grid; gap: 12px; max-width: 78ch; margin-block: 20px; }
 .purchase-answers h2, .purchase-answers h3, .purchase-answers p { margin: 0; }
 .purchase-answers article { border-inline-start: 3px solid var(--key); padding-inline-start: 14px; scroll-margin-block: 16px; }
+.portal .purchase-answers article > h2 { color: inherit; font-family: inherit; font-size: 1.17em; line-height: 1.25; }
 .purchase-answers article > p { margin-block-start: 6px; }
 .purchase-answers article:target { background: var(--paper, #fff); outline: 2px solid var(--key); outline-offset: 4px; }
 .answer-links a { text-decoration: underline; text-underline-offset: 3px; }

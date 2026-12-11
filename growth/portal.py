@@ -141,8 +141,9 @@ def render(site_id, data, locale, route, args, *, public=None):
     page, _, entity = route.partition("/")
     page = page or "home"
     blueprint = next((p for p in data["pages"] if p["id"] == page or (page == "detail" and p["type"] == "detail")), None)
+    standalone_answers = GUIDE.fullmatch(route) and bool(search_entry.get("answers")) and not search_entry.get("sections")
     if GUIDE.fullmatch(route) and search_entry:
-        blueprint = {"components": ["cta"] if search_entry.get("sections") else []}
+        blueprint = {"components": [] if standalone_answers else ["cta"]}
     brand = site.get("brand_names", {}).get(locale) or site["brand"]["name"]
     if not blueprint:
         raise LookupError()
@@ -474,6 +475,7 @@ def render(site_id, data, locale, route, args, *, public=None):
 
     if answers:
         articles = []
+        level = "h2" if standalone_answers else "h3"
         for answer in answers:
             references = []
             if comparison:
@@ -493,11 +495,11 @@ def render(site_id, data, locale, route, args, *, public=None):
                 articles.append(f'<details><summary><h3>{question}</h3></summary>'
                                 f'<article id="{identifier}">{content}{links_html}</article></details>')
             else:
-                articles.append(f'<article id="{identifier}"><h3>{question}</h3>{content}{links_html}</article>')
+                articles.append(f'<article id="{identifier}"><{level}>{question}</{level}>{content}{links_html}</article>')
         attributes = ('id="purchase-answers" class="purchase-answers comparison-answers"'
                       if comparison else 'class="purchase-answers"')
-        answer_section = (f'<section {attributes}>'
-                          f'<h2>{h(search_entry["answer_heading"])}</h2>{"".join(articles)}</section>')
+        heading = "" if standalone_answers else f'<h2>{h(search_entry["answer_heading"])}</h2>'
+        answer_section = f'<section {attributes}>{heading}{"".join(articles)}</section>'
         if not comparison and page != "detail":
             body += answer_section
     if page == "detail" and "catalog_grid" not in blueprint["components"]:
