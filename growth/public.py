@@ -220,6 +220,10 @@ class Release:
         if type(central_credits) is not bool:
             raise ValueError("Invalid public photo credit setting")
         settings["central_photo_credits"] = central_credits
+        footer_privacy_link = config.get("footer_privacy_link", True)
+        if type(footer_privacy_link) is not bool:
+            raise ValueError("Invalid public footer privacy link setting")
+        settings["footer_privacy_link"] = footer_privacy_link
         navigation = config.get("navigation", site["navigation"])
         if (not isinstance(navigation, list) or not navigation
                 or any(not isinstance(route, str) or (route not in site["navigation"] and not GUIDE.fullmatch(route))

@@ -558,7 +558,7 @@ def render(site_id, data, locale, route, args, *, public=None):
             notes = comparison.get("notes")
             jump_links = [link("#specifications", search_entry["heading"], "button")]
             if notes:
-                jump_links.append(link("#specification-notes", notes["heading"]))
+                jump_links.append(link("#specification-notes", notes["heading"], "button"))
             if answers:
                 jump_links.append(link("#purchase-answers", search_entry["answer_heading"]))
             body += f'<nav class="spec-contents" aria-label="{h(lt["quick_links"])}">{"".join(jump_links)}</nav>'
@@ -749,7 +749,9 @@ def render(site_id, data, locale, route, args, *, public=None):
         current = ' aria-current="page"' if key == locale else ""
         path = f"{prefix}/{key}/{localized_route}"
         local_links.append(f'<a lang="{h(key)}"{current} href="{h(path)}">{h(LABELS[key])}</a>')
-    footer = f'<footer><strong>{h(brand)}</strong><div>{link(url("privacy"),t["privacy"])} {link(url("contact"),t["contact"])}</div></footer>'
+    footer_privacy = site.get("footer_privacy_link", True)
+    privacy_link = link(url("privacy"), t["privacy"]) if footer_privacy else ""
+    footer = f'<footer><strong>{h(brand)}</strong><div>{privacy_link} {link(url("contact"),t["contact"])}</div></footer>'
     channels = contact_channels()
     topbar = (
         '<div class="topbar"><div>' + "".join(channels) + '</div></div>'
@@ -757,13 +759,14 @@ def render(site_id, data, locale, route, args, *, public=None):
     )
     if public is not None and categories:
         home_intro = localized.get("home", {}).get("intro") or t["intro"]
+        footer_routes = [*site["navigation"], "privacy"] if footer_privacy else site["navigation"]
         columns = [
             f'<div><strong class="footer-brand">{h(brand)}</strong><p>{h(home_intro)}</p></div>',
             (f'<div><h2>{h(lt["categories"])}</h2><ul>' + "".join(
                 f'<li>{link(category_anchor(c), c["labels"][locale])}</li>' for c, _ in grouped(public_catalog) if c)
              + '</ul></div>') if show_categories else "",
-            f'<div><h2>{h(lt["quick_links"])}</h2><ul>' + "".join(
-                f'<li>{link(url(p), nav_label(p))}</li>' for p in [*site["navigation"], "privacy"]) + '</ul></div>',
+            f'<div><h2>{h(lt["quick_links"])}</h2><ul class="footer-quick-links">' + "".join(
+                f'<li>{link(url(p), nav_label(p))}</li>' for p in footer_routes) + '</ul></div>',
             f'<div><h2>{h(t["contact"])}</h2><ul>' + "".join(
                 f'<li>{entry}</li>' for entry in channels) + '</ul></div>',
         ]
