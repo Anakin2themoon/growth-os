@@ -142,7 +142,7 @@ def render(site_id, data, locale, route, args, *, public=None):
     page = page or "home"
     blueprint = next((p for p in data["pages"] if p["id"] == page or (page == "detail" and p["type"] == "detail")), None)
     if GUIDE.fullmatch(route) and search_entry:
-        blueprint = {"components":["cta"]}
+        blueprint = {"components": ["cta"] if search_entry.get("sections") else []}
     brand = site.get("brand_names", {}).get(locale) or site["brand"]["name"]
     if not blueprint:
         raise LookupError()
