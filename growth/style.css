@@ -457,10 +457,12 @@ summary { cursor: pointer; }
 .process-steps dd { margin: 0; }
 .question-list p { margin: 6px 0 8px; color: var(--muted); font-size: .88rem; }
 .portal footer.site-footer { display: block; margin-top: 30px; padding-block: 22px 18px; border-top: 3px solid var(--accent); }
-.footer-columns { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr) minmax(0, 1.6fr) minmax(0, 1fr); gap: 18px; }
+.footer-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.8fr) minmax(0, 1fr); gap: 18px; }
 .footer-columns h2 { margin: 0 0 8px; font: 700 .95rem/1.3 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif; color: var(--key); }
 .footer-columns ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; font-size: .88rem; }
-.footer-columns .footer-quick-links { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; }
+.footer-columns .footer-category-links, .footer-columns .footer-quick-links { display: grid; column-gap: 12px; }
+.footer-category-links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.footer-quick-links { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .footer-columns p { margin: 8px 0 0; color: var(--muted); font-size: .88rem; }
 .portal .site-footer a { margin: 0; overflow-wrap: anywhere; }
 .footer-brand { color: var(--key); font: 700 1.3rem/1.2 Georgia, "Songti SC", SimSun, serif; }

@@ -782,7 +782,7 @@ def render(site_id, data, locale, route, args, *, public=None):
         footer_routes = [*site["navigation"], "privacy"] if footer_privacy else site["navigation"]
         columns = [
             f'<div><strong class="footer-brand">{h(brand)}</strong><p>{h(home_intro)}</p></div>',
-            (f'<div><h2>{h(lt["categories"])}</h2><ul>' + "".join(
+            (f'<div><h2>{h(lt["categories"])}</h2><ul class="footer-category-links">' + "".join(
                 f'<li>{link(category_anchor(c), c["labels"][locale])}</li>' for c, _ in grouped(public_catalog) if c)
              + '</ul></div>') if show_categories else "",
             f'<div><h2>{h(lt["quick_links"])}</h2><ul class="footer-quick-links">' + "".join(
