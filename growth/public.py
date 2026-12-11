@@ -232,6 +232,11 @@ class Release:
         if type(show_resources_intro) is not bool:
             raise ValueError("Invalid public resources introduction setting")
         settings["show_resources_intro"] = show_resources_intro
+        directory_exclusions = config.get("guide_directory_exclusions", [])
+        if (not isinstance(directory_exclusions, list)
+                or any(not isinstance(route, str) or not GUIDE.fullmatch(route) for route in directory_exclusions)):
+            raise ValueError("Invalid guide directory exclusions")
+        settings["guide_directory_exclusions"] = directory_exclusions
         navigation = config.get("navigation", site["navigation"])
         standard_navigation = set(site["navigation"])
         if documents:

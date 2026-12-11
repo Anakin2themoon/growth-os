@@ -743,9 +743,11 @@ def render(site_id, data, locale, route, args, *, public=None):
         body += f'<h2>{h(t["regions"])}</h2>' + catalog()
     related = search_entry.get("links",[])
     if page == "resources" and public is not None:
+        excluded = set(site.get("guide_directory_exclusions", ()))
+        related = [r for r in related if r not in excluded]
         guides = list(dict.fromkeys([r for r in related if GUIDE.fullmatch(r)] +
                                     sorted(r for r in localized if GUIDE.fullmatch(r))))
-        guides = [r for r in guides if r in localized and available(data, locale, r)]
+        guides = [r for r in guides if r not in excluded and available(data, locale, r)]
         if guides:
             body += '<div class="guide-cards resource-directory">' + "".join(
                 f'<a class="guide-card" href="{h(url(r))}"><strong>{h(localized[r]["heading"])}</strong>'
