@@ -470,8 +470,11 @@ def render(site_id, data, locale, route, args, *, public=None):
                   "cta":lambda: f'<aside class="callout"><h2>{h(t["inquiry_prompt"])}</h2>{request_link(cls="button")}</aside>'}
     title = search_entry.get("heading") or (
         product_name(current) if current else country_name(market) if market else t.get(page,page))
+    process_is_primary = (page == "about" and public is not None
+                          and not site.get("show_about_intro", True)
+                          and bool((data.get("process") or {}).get("steps")))
     body = ""
-    if page != "home":
+    if page != "home" and not process_is_primary:
         body = f'<div class="page-head"><h1>{h(title)}</h1></div>'
     answers = search_entry.get("answers", [])
     comparison = search_entry.get("comparison")
@@ -632,7 +635,8 @@ def render(site_id, data, locale, route, args, *, public=None):
         steps = (data.get("process") or {}).get("steps")
         if public is None or not steps:
             return ""
-        heading = f'<div class="section-title"><h2>{h(data["process"]["heading"][locale])}</h2></div>'
+        level = "h1" if full and process_is_primary else "h2"
+        heading = f'<div class="section-title"><{level}>{h(data["process"]["heading"][locale])}</{level}></div>'
         if not full:
             strip = "".join(f'<li><span>{n}</span>{h(s["name"][locale])}</li>' for n, s in enumerate(steps, 1))
             more = link(url("about") + "#process", lt["process_more"], "small-link")
