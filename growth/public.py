@@ -229,8 +229,11 @@ class Release:
             raise ValueError("Invalid public about introduction setting")
         settings["show_about_intro"] = show_about_intro
         navigation = config.get("navigation", site["navigation"])
+        standard_navigation = set(site["navigation"])
+        if documents:
+            standard_navigation.add("credentials")
         if (not isinstance(navigation, list) or not navigation
-                or any(not isinstance(route, str) or (route not in site["navigation"] and not GUIDE.fullmatch(route))
+                or any(not isinstance(route, str) or (route not in standard_navigation and not GUIDE.fullmatch(route))
                        for route in navigation)
                 or len(navigation) != len(set(navigation))):
             raise ValueError("Invalid public navigation")
@@ -260,6 +263,8 @@ class Release:
         self.items = {row["id"] for row in catalog}
         self.markets = {row["country_code"] for row in data["markets"]}
         self.pages = {row["id"] for row in data["pages"]} - {"item","market","rfq","terms"}
+        if "credentials" in settings["navigation"]:
+            self.pages.add("credentials")
         self.data["search"] = load_search_content(path.parent, config.get("search_content"), self.locales,
                                                   self.standard_paths, search_only)
         if any(not available(self.data, locale, route) for locale in self.locales

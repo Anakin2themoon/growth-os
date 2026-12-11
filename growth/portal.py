@@ -144,6 +144,8 @@ def render(site_id, data, locale, route, args, *, public=None):
     standalone_answers = GUIDE.fullmatch(route) and bool(search_entry.get("answers")) and not search_entry.get("sections")
     if GUIDE.fullmatch(route) and search_entry:
         blueprint = {"components": [] if standalone_answers else ["cta"]}
+    if page == "credentials" and page in site["navigation"] and data.get("company_documents"):
+        blueprint = {"components": []}
     brand = site.get("brand_names", {}).get(locale) or site["brand"]["name"]
     if not blueprint:
         raise LookupError()
@@ -230,6 +232,8 @@ def render(site_id, data, locale, route, args, *, public=None):
         label = site.get("navigation_labels", {}).get(destination, {}).get(locale)
         if GUIDE.fullmatch(destination):
             return label or localized[destination]["heading"]
+        if destination == "credentials":
+            return label or localized.get(destination, {}).get("heading") or COMPANY_DOCUMENTS.get(locale, COMPANY_DOCUMENTS["en"])
         return label or t.get(destination, destination)
 
     def catalog(show_all=False):
@@ -414,6 +418,8 @@ def render(site_id, data, locale, route, args, *, public=None):
         return entries
 
     def contact():
+        if page == "about" and not site.get("show_about_intro", True):
+            return ""
         channels = '<div class="markets">' + "".join(contact_channels("chip")) + '</div>'
         if not contact_only or page != "contact":
             return channels
@@ -435,7 +441,8 @@ def render(site_id, data, locale, route, args, *, public=None):
         return f'<article><h2>{h(t["guide"])}</h2><p>{h(t["guide_body"])}</p></article>'
 
     def documents():
-        if page != "about" or not data.get("company_documents"):
+        target = "credentials" if "credentials" in site["navigation"] else "about"
+        if page != target or not data.get("company_documents"):
             return ""
         cards = []
         for document in data["company_documents"]:
@@ -444,8 +451,8 @@ def render(site_id, data, locale, route, args, *, public=None):
             cards.append(f'<figure class="credential-card"><a href="{url}">'
                          f'<img src="{url}" alt="{h(title)}" width="{document["width"]}" height="{document["height"]}">'
                          f'</a><figcaption>{h(title)}</figcaption></figure>')
-        heading = COMPANY_DOCUMENTS.get(locale,COMPANY_DOCUMENTS["en"])
-        return f'<section class="company-credentials"><h2>{h(heading)}</h2><div class="credential-grid">{"".join(cards)}</div></section>'
+        heading = f'<h2>{h(COMPANY_DOCUMENTS.get(locale, COMPANY_DOCUMENTS["en"]))}</h2>' if page == "about" else ""
+        return f'<section class="company-credentials">{heading}<div class="credential-grid">{"".join(cards)}</div></section>'
 
     def preview_questions():
         if public is not None:
