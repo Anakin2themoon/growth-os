@@ -248,7 +248,8 @@ class Release:
             raise ValueError("Invalid public navigation")
         compact_pages = config.get("compact_pages", [])
         if (not isinstance(compact_pages, list)
-                or any(not isinstance(route, str) or route not in navigation for route in compact_pages)):
+                or any(not isinstance(route, str) or (route not in navigation and not GUIDE.fullmatch(route))
+                       for route in compact_pages)):
             raise ValueError("Invalid compact public pages")
         settings["compact_pages"] = compact_pages
         navigation_labels = config.get("navigation_labels", {})
@@ -282,8 +283,8 @@ class Release:
         self.data["search"] = load_search_content(path.parent, config.get("search_content"), self.locales,
                                                   self.standard_paths, search_only)
         if any(not available(self.data, locale, route) for locale in self.locales
-               for route in navigation if GUIDE.fullmatch(route)):
-            raise ValueError("Navigation guides must be published in every enabled language")
+               for route in set(navigation + compact_pages) if GUIDE.fullmatch(route)):
+            raise ValueError("Configured guides must be published in every enabled language")
         required = set(settings["navigation"]) | {"home", "contact", "privacy"}
         if any(not required <= self.data["search"].get(locale, {}).keys() for locale in search_only):
             raise ValueError("A restricted locale must include its navigation and core pages")

@@ -142,6 +142,7 @@ def render(site_id, data, locale, route, args, *, public=None):
     page = page or "home"
     resources_directory_only = page == "resources" and not site.get("show_resources_intro", True)
     compact_page = route in site.get("compact_pages", ())
+    compact_guide = compact_page and GUIDE.fullmatch(route) is not None
     blueprint = next((p for p in data["pages"] if p["id"] == page or (page == "detail" and p["type"] == "detail")), None)
     standalone_answers = GUIDE.fullmatch(route) and bool(search_entry.get("answers")) and not search_entry.get("sections")
     if GUIDE.fullmatch(route) and search_entry:
@@ -486,6 +487,7 @@ def render(site_id, data, locale, route, args, *, public=None):
         body = f'<div class="page-head"><h1>{h(title)}</h1></div>'
     answers = search_entry.get("answers", [])
     comparison = search_entry.get("comparison")
+    direct_answers = standalone_answers or (compact_guide and not comparison)
     answer_section = ""
 
     def field_list(fields, language):
@@ -494,13 +496,13 @@ def render(site_id, data, locale, route, args, *, public=None):
 
     if answers:
         articles = []
-        level = "h2" if standalone_answers else "h3"
+        level = "h2" if direct_answers else "h3"
         for answer in answers:
             references = []
             if comparison:
                 references.append(link("#specifications", search_entry["heading"]))
             related = answer["related_route"]
-            if related:
+            if related and not compact_guide:
                 context = {"item": entity} if related == "contact" and page == "detail" else None
                 references.append(link(url(related, context), localized.get(related, {}).get("heading") or t.get(related, related)))
             for source in answer["sources"]:
@@ -517,7 +519,7 @@ def render(site_id, data, locale, route, args, *, public=None):
                 articles.append(f'<article id="{identifier}"><{level}>{question}</{level}>{content}{links_html}</article>')
         attributes = ('id="purchase-answers" class="purchase-answers comparison-answers"'
                       if comparison else 'class="purchase-answers"')
-        heading = "" if standalone_answers else f'<h2>{h(search_entry["answer_heading"])}</h2>'
+        heading = "" if direct_answers else f'<h2>{h(search_entry["answer_heading"])}</h2>'
         answer_section = f'<section {attributes}>{heading}{"".join(articles)}</section>'
         if not comparison and page != "detail":
             body += answer_section
@@ -730,7 +732,7 @@ def render(site_id, data, locale, route, args, *, public=None):
         body += process(True)
     if page in {"about", "guide"}:
         body += process_tables()
-    if page == "guide":
+    if page == "guide" and not compact_guide:
         body += process_backlink()
     body += documents()
     if page in {"privacy", "terms"} and "content_list" not in blueprint["components"]:
@@ -741,7 +743,7 @@ def render(site_id, data, locale, route, args, *, public=None):
         body += market_grid()
     if page == "resources" and region_field:
         body += f'<h2>{h(t["regions"])}</h2>' + catalog()
-    related = search_entry.get("links",[])
+    related = [] if compact_guide else search_entry.get("links", [])
     if page == "resources" and public is not None:
         excluded = set(site.get("guide_directory_exclusions", ()))
         related = [r for r in related if r not in excluded]
