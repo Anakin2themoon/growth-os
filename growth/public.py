@@ -224,6 +224,10 @@ class Release:
         if type(footer_privacy_link) is not bool:
             raise ValueError("Invalid public footer privacy link setting")
         settings["footer_privacy_link"] = footer_privacy_link
+        show_about_intro = config.get("show_about_intro", True)
+        if type(show_about_intro) is not bool:
+            raise ValueError("Invalid public about introduction setting")
+        settings["show_about_intro"] = show_about_intro
         navigation = config.get("navigation", site["navigation"])
         if (not isinstance(navigation, list) or not navigation
                 or any(not isinstance(route, str) or (route not in site["navigation"] and not GUIDE.fullmatch(route))

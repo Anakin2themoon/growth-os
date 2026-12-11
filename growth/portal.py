@@ -458,7 +458,8 @@ def render(site_id, data, locale, route, args, *, public=None):
 
     components = {"hero":hero,"catalog_grid":catalog,"market_grid":market_grid,"contact":contact,
                   "rfq":rfq,"faq":preview_questions,"content_list":content_list,
-                  "facts":lambda: f'<p>{h(search_entry.get("intro", t["about_body"]))}</p>' if page=="about" else "",
+                  "facts":lambda: f'<p>{h(search_entry.get("intro", t["about_body"]))}</p>'
+                  if page == "about" and site.get("show_about_intro", True) else "",
                   "cta":lambda: f'<aside class="callout"><h2>{h(t["inquiry_prompt"])}</h2>{request_link(cls="button")}</aside>'}
     title = search_entry.get("heading") or (
         product_name(current) if current else country_name(market) if market else t.get(page,page))
