@@ -241,6 +241,11 @@ class Release:
                        for route in navigation)
                 or len(navigation) != len(set(navigation))):
             raise ValueError("Invalid public navigation")
+        compact_pages = config.get("compact_pages", [])
+        if (not isinstance(compact_pages, list)
+                or any(not isinstance(route, str) or route not in navigation for route in compact_pages)):
+            raise ValueError("Invalid compact public pages")
+        settings["compact_pages"] = compact_pages
         navigation_labels = config.get("navigation_labels", {})
         if (not isinstance(navigation_labels, dict) or set(navigation_labels) - set(navigation)
                 or any(not isinstance(labels, dict) or set(labels) - set(self.locales)

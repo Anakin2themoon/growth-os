@@ -141,6 +141,7 @@ def render(site_id, data, locale, route, args, *, public=None):
     page, _, entity = route.partition("/")
     page = page or "home"
     resources_directory_only = page == "resources" and not site.get("show_resources_intro", True)
+    compact_page = route in site.get("compact_pages", ())
     blueprint = next((p for p in data["pages"] if p["id"] == page or (page == "detail" and p["type"] == "detail")), None)
     standalone_answers = GUIDE.fullmatch(route) and bool(search_entry.get("answers")) and not search_entry.get("sections")
     if GUIDE.fullmatch(route) and search_entry:
@@ -399,6 +400,8 @@ def render(site_id, data, locale, route, args, *, public=None):
         listing = '<div class="markets market-directory">' + "".join(entries) + '</div>'
         if page == "home":
             return f'<section class="home-markets"><div class="section-head"><h2>{link(url("markets"), t["markets"])}</h2></div>{listing}</section>'
+        if compact_page:
+            return listing
         return f'<p>{h(t["market_body"])}</p>{listing}'
 
     def contact_channels(cls=""):
@@ -477,8 +480,8 @@ def render(site_id, data, locale, route, args, *, public=None):
                           and not site.get("show_about_intro", True)
                           and bool((data.get("process") or {}).get("steps")))
     body = ""
-    if resources_directory_only:
-        body = f'<h1 class="visually-hidden">{h(nav_label("resources"))}</h1>'
+    if resources_directory_only or compact_page:
+        body = f'<h1 class="visually-hidden">{h(nav_label(route))}</h1>'
     elif page != "home" and not process_is_primary:
         body = f'<div class="page-head"><h1>{h(title)}</h1></div>'
     answers = search_entry.get("answers", [])
