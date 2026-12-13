@@ -146,7 +146,8 @@ def render(site_id, data, locale, route, args, *, public=None):
     blueprint = next((p for p in data["pages"] if p["id"] == page or (page == "detail" and p["type"] == "detail")), None)
     standalone_answers = GUIDE.fullmatch(route) and bool(search_entry.get("answers")) and not search_entry.get("sections")
     if GUIDE.fullmatch(route) and search_entry:
-        blueprint = {"components": [] if standalone_answers else ["cta"]}
+        show_contact_cta = search_entry.get("show_contact_cta", not standalone_answers)
+        blueprint = {"components": ["cta"] if show_contact_cta else []}
     if page == "credentials" and page in site["navigation"] and data.get("company_documents"):
         blueprint = {"components": []}
     brand = site.get("brand_names", {}).get(locale) or site["brand"]["name"]
