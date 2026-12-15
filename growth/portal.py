@@ -145,9 +145,11 @@ def render(site_id, data, locale, route, args, *, public=None):
     compact_guide = compact_page and GUIDE.fullmatch(route) is not None
     blueprint = next((p for p in data["pages"] if p["id"] == page or (page == "detail" and p["type"] == "detail")), None)
     standalone_answers = GUIDE.fullmatch(route) and bool(search_entry.get("answers")) and not search_entry.get("sections")
+    bottom_contact = False
     if GUIDE.fullmatch(route) and search_entry:
         show_contact_cta = search_entry.get("show_contact_cta", not standalone_answers)
-        blueprint = {"components": ["cta"] if show_contact_cta else []}
+        bottom_contact = compact_guide and standalone_answers and show_contact_cta and "contact" in site["navigation"]
+        blueprint = {"components": ["cta"] if show_contact_cta and not bottom_contact else []}
     if page == "credentials" and page in site["navigation"] and data.get("company_documents"):
         blueprint = {"components": []}
     brand = site.get("brand_names", {}).get(locale) or site["brand"]["name"]
@@ -765,6 +767,8 @@ def render(site_id, data, locale, route, args, *, public=None):
     if sources:
         body += '<ul class="search-sources">' + "".join(
             f'<li>{link(source["url"],source["label"])}</li>' for source in sources) + '</ul>'
+    if bottom_contact:
+        body += f'<aside class="callout">{link(url("contact"), nav_label("contact"), "button")}</aside>'
     nav = "".join(link(url(p), nav_label(p), "active" if p == route or p == page else "")
                   for p in site["navigation"])
     localized_groups = [key for key in enabled if available(data, key, route)]
