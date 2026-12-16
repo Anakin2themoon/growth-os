@@ -253,8 +253,20 @@ def llms_txt(release, origin):
         details = [p for p in paths if p.startswith("detail/")]
         markets = [p for p in paths if p.startswith("market/")]
         lines.append(f"## {locale}")
-        for group in (core, guides):
-            lines += [f"- [{page_title(data, locale, p, p)}]({origin}/{locale}/{p})" for p in group]
+        def listing(path):
+            entry = data.get("search", {}).get(locale, {}).get(path, {})
+            text = f"- [{page_title(data, locale, path, path)}]({origin}/{locale}/{path})"
+            if path.startswith("detail/") and entry.get("description"):
+                summary = entry["description"].removeprefix(entry.get("heading", "") + " · ")
+                text += " — " + " ".join(summary.split())
+            return text
+
+        lines.extend(listing(p) for p in core)
+        for path in guides:
+            lines.append(listing(path))
+            entry = data.get("search", {}).get(locale, {}).get(path, {})
+            for answer in entry.get("answers", []):
+                lines.append(f"  - [{answer['question']}]({origin}/{locale}/{path}#answer-{answer['id']})")
         categories = data.get("categories", [])
         if categories:
             # Products grouped by catalog category, so answer engines see the fruit/vegetable/... split.
@@ -262,10 +274,10 @@ def llms_txt(release, origin):
                 members = [p for p in details if p.split("/", 1)[1] in category["items"]]
                 if members:
                     lines.append(f"### {category['labels'][locale]}")
-                    lines += [f"- [{page_title(data, locale, p, p)}]({origin}/{locale}/{p})" for p in members]
+                    lines += [listing(p) for p in members]
         else:
-            lines += [f"- [{page_title(data, locale, p, p)}]({origin}/{locale}/{p})" for p in details[:12]]
-        lines += [f"- [{page_title(data, locale, p, p)}]({origin}/{locale}/{p})" for p in markets[:12]]
+            lines += [listing(p) for p in details]
+        lines += [listing(p) for p in markets]
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 

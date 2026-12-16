@@ -194,7 +194,12 @@ def render(site_id, data, locale, route, args, *, public=None):
             alt_text = photo.get("alt")
             alt = alt_text.get(locale, "") if locale in MEDIA and isinstance(alt_text, dict) else local_name(alt_text, locale)
             if not alt:
-                alt = REFERENCE_ALT.get(locale, REFERENCE_ALT["en"]) if photo.get("reference_scope") == "category" else product_name(item)
+                alt = product_name(item)
+                if photo.get("reference_scope") == "category":
+                    category = category_of.get(item["id"])
+                    alt = REFERENCE_ALT.get(locale, REFERENCE_ALT["en"])
+                    if category:
+                        alt = f'{category["labels"][locale]} · {alt}'
             caption = h(t["reference"])
             if photo.get("provenance") == "licensed_reference":
                 credits = []
@@ -546,7 +551,9 @@ def render(site_id, data, locale, route, args, *, public=None):
                        f'{fields}{question}</div>')
             if collapsed:
                 return f'<details class="spec-profile"><summary><h3>{heading}</h3></summary>{content}</details>'
-            return f'<section class="spec-profile"><h2>{heading}</h2>{content}</section>'
+            summary = (f'<p>{h(section["body"])}</p>'
+                       if page == "detail" and profile["lang"] != locale and section.get("body") else "")
+            return f'<section class="spec-profile"><h2>{heading}</h2>{summary}{content}</section>'
 
         def comparison_card(section):
             target = section_target(section)
