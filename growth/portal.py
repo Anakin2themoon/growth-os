@@ -1,4 +1,5 @@
 import json
+import re
 from html import escape
 from itertools import zip_longest
 from urllib.parse import quote, urlencode, urlsplit
@@ -81,6 +82,9 @@ def media_link(value):
 def safe_contact(kind, data):
     if not isinstance(data, dict) or not data.get("enabled"):
         return ""
+    if kind == "phone":
+        number = data.get("number")
+        return "tel:" + number if isinstance(number, str) and re.fullmatch(r"\+[1-9][0-9]{1,14}", number) else ""
     if kind == "email":
         name = data.get("address", "")
         if isinstance(name, str) and "@" in name and all(c not in name for c in "\r\n?"):
@@ -422,6 +426,8 @@ def render(site_id, data, locale, route, args, *, public=None):
             if target:
                 if channel == "email":
                     label = config["address"]
+                elif channel == "phone":
+                    label = config.get("display") or config["number"]
                 elif config.get("username"):
                     label = f"{label} {config['username']}"
                 entries.append(channel_link(channel, target, label, cls))
@@ -867,7 +873,10 @@ def render(site_id, data, locale, route, args, *, public=None):
             phone = site["contact"].get("whatsapp", {})
             org = seo.organization(origin=origin, brand=brand, locale_home=origin + url("home"), locales=enabled,
                                    email=email.get("address") if email.get("enabled") else None)
-            if phone.get("enabled") and isinstance(phone.get("phone"), str) and org.get("contactPoint"):
+            dial = safe_contact("phone", site["contact"].get("phone"))
+            if dial:
+                org["telephone"] = dial.removeprefix("tel:")
+            elif phone.get("enabled") and isinstance(phone.get("phone"), str) and org.get("contactPoint"):
                 org["contactPoint"][0]["telephone"] = phone["phone"]
             head += seo.json_ld(org)
         if page == "home":
