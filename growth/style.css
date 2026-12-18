@@ -244,6 +244,7 @@ figcaption { padding: 4px 8px; }
 .portal main details { margin-block: 8px; padding: 11px 13px; border: 1px solid var(--line); background: #fff; }
 summary { cursor: pointer; }
 
+/* omit-home:start */
 .admin {
   --key: #29465b;
   --ink: #252e37;
@@ -345,6 +346,7 @@ summary { cursor: pointer; }
 .admin .stats dt { color: var(--muted); }
 .admin .stats dd { margin: 0; color: var(--key); font-size: 1.75rem; font-variant-numeric: tabular-nums; }
 .admin-section .section-head { margin-bottom: 7px; }
+/* omit-home:end */
 
 @media (max-width: 800px) {
   .portal header, .portal main, .portal footer { width: calc(100% - 32px); }
@@ -479,6 +481,7 @@ summary { cursor: pointer; }
   .footer-columns ul { display: flex; flex-wrap: wrap; gap: 5px 12px; }
   .category-tabs a { min-height: 40px; }
 }
+/* omit-home:start */
 .detail dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0 0 16px; }
 .detail dt { color: var(--muted); font-size: .88rem; }
 .detail dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
@@ -498,6 +501,7 @@ summary { cursor: pointer; }
 #specification-notes caption { text-align: start; font-size: 1.15rem; font-weight: 700; padding-block-end: .65rem; }
 #specification-notes tbody th { width: 7em; }
 .table-note { font-size: .88rem; color: #4a5565; margin-top: 10px; }
+/* omit-home:end */
 
 /* Product photo carousel: the first photo is the base layer; the others fade in over it in turn. */
 .carousel .slides { position: relative; overflow: hidden; }
@@ -509,6 +513,7 @@ summary { cursor: pointer; }
 @keyframes carousel-3 { 0% { opacity: 0; } 4% { opacity: 1; } 33% { opacity: 1; } 37% { opacity: 0; } 100% { opacity: 0; } }
 @keyframes carousel-4 { 0% { opacity: 0; } 3% { opacity: 1; } 25% { opacity: 1; } 28% { opacity: 0; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .carousel img + img { animation: none; opacity: 0; } }
+/* omit-home:start */
 .spec-contents { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-block: 8px 18px; }
 .spec-contents a:not(.button) { padding: 8px 2px; text-decoration: underline; text-underline-offset: 4px; }
 .spec-gallery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(8px, 1.6vw, 18px); }
@@ -554,6 +559,7 @@ summary { cursor: pointer; }
 .purchase-answers .spec-fields { margin-block: 10px; }
 .search-content:has(.spec-profile) { max-width: none; }
 @media (max-width: 660px) { .spec-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* omit-home:end */
 
 /* The destination directory and buying references follow the product display. */
 .home-markets { margin-block: clamp(2rem, 5vw, 4rem) 1.5rem; }

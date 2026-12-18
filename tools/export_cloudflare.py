@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import re
 from datetime import date
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -30,6 +31,7 @@ def export(release, origin, output, name, aliases=(), state_file=None, traffic_d
     default = release.data["site"]["default_locale"]
     routes, contact, pages = {}, {}, {}
     stylesheet = Path(portal.__file__).with_name("style.css").read_text(encoding="utf-8")
+    home_css = re.sub(r"/\* omit-home:start \*/.*?/\* omit-home:end \*/", "", stylesheet, flags=re.S)
     for locale in release.locales:
         localized = release.data.get("search", {}).get(locale, {})
         t = translations(locale)
@@ -52,7 +54,7 @@ def export(release, origin, output, name, aliases=(), state_file=None, traffic_d
             routes[path] = indexable
             context = dict(origin=origin, indexable=True, login_ready=False, click_tracking=bool(traffic_db))
             if route == "home":
-                context["inline_css"] = stylesheet
+                context["inline_css"] = home_css
             if path == f"/{default}/home":
                 context["verification"] = verification
             html = portal.render(release.site, release.data, locale, route, {}, public=context)
