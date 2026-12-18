@@ -25,7 +25,8 @@ def link(url, text, cls=""):
     return f'<a class="{h(cls)}" href="{h(url)}">{h(text)}</a>'
 
 
-def shell(title, content, locale="zh", head="", theme=None, *, surface="portal", indexable=False):
+def shell(title, content, locale="zh", head="", theme=None, *, surface="portal", indexable=False, inline_css=None):
+    stylesheet = f"<style>{inline_css}</style>" if inline_css else '<link rel="stylesheet" href="/style.css">'
     style = ""
     if theme:
         style = f'<style>:root{{--key:{theme["primary"]};--paper:{theme["background"]};--accent:{theme["accent"]}}}</style>'
@@ -33,7 +34,7 @@ def shell(title, content, locale="zh", head="", theme=None, *, surface="portal",
     robots = "" if indexable else '<meta name="robots" content="noindex,nofollow">'
     return f'''<!doctype html><html lang="{h(locale)}" dir="{direction}"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">{robots}
-    <title>{h(title)}</title><link rel="stylesheet" href="/style.css">{style}{head}</head><body class="{h(surface)}">{content}</body></html>'''
+    <title>{h(title)}</title>{stylesheet}{style}{head}</head><body class="{h(surface)}">{content}</body></html>'''
 
 
 def local_name(names, locale):
@@ -221,13 +222,13 @@ def render(site_id, data, locale, route, args, *, public=None):
                 return image
             if len(photos) == 1:
                 path = quote(photo["path"], safe="/")
-                loading = ' loading="lazy"' if lazy else ""
+                loading = ' loading="lazy"' if lazy else (' fetchpriority="high"' if page == "home" else "")
                 image = f'<img src="/media/{site_id}/{path}" alt="{h(alt)}" width="720" height="480"{loading}>'
                 return f'<figure>{image_link(image)}{after_image}{description}</figure>'
             # Auto-rotating crossfade (pure CSS, so crawlers and no-JS visitors still get every image).
             slides = "".join(
                 f'<img src="/media/{site_id}/{quote(p["path"], safe="/")}" alt="{h(alt) if i == 0 else ""}" '
-                f'width="720" height="480"{" loading=\"lazy\"" if i else ""} style="--i:{i}">'
+                f'width="720" height="480"{" loading=\"lazy\"" if i or lazy else ""} style="--i:{i}">'
                 for i, p in enumerate(photos))
             return (f'<figure class="carousel carousel-{len(photos)}"><div class="slides">{image_link(slides)}</div>'
                     f'{after_image}{description}</figure>')
@@ -238,7 +239,7 @@ def render(site_id, data, locale, route, args, *, public=None):
         for item in items:
             name = product_name(item)
             candidate = item["attributes"].get(region_field["key"]) if region_field else None
-            photo = picture(item, detail_link=True, show_credit=public is None or page != "home")
+            photo = picture(item, detail_link=True, lazy=page == "home", show_credit=public is None or page != "home")
             result.append(f'<article class="card">{photo}<div class="card-body"><h3>{link(url("detail/" + item["id"]), name)}</h3>'
                           f'<p>{h(candidate or t["no_stock"])}</p>{request_link({"item":item["id"]},"small-link")}</div></article>')
         return '<div class="cards">' + ("".join(result) or f'<p>{h(t["empty"])}</p>') + '</div>'
@@ -354,7 +355,7 @@ def render(site_id, data, locale, route, args, *, public=None):
                 slides.append(f'<div class="home-slide"{hidden}>{photo}</div>')
         return (
             f'<div class="home-slideshow" aria-label="{h(nav_label("catalog"))}">{"".join(slides)}'
-            '</div><script src="/home-slideshow.js" defer></script>'
+            '</div><script src="/home-slideshow.js" async></script>'
         )
 
     def hero():
@@ -886,4 +887,5 @@ def render(site_id, data, locale, route, args, *, public=None):
                 name = category["labels"][locale] if category else title
                 head += seo.json_ld(seo.item_list(name, [(product_name(x), origin + url("detail/" + x["id"]))
                                                          for x in members]))
-    return shell(page_title, f"{top}<main>{body}</main>{footer}",locale,head,site["theme"],indexable=indexable)
+    return shell(page_title, f"{top}<main>{body}</main>{footer}", locale, head, site["theme"],
+                 indexable=indexable, inline_css=public.get("inline_css") if public else None)

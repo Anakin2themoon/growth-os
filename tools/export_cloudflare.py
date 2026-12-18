@@ -29,6 +29,7 @@ def export(release, origin, output, name, aliases=(), state_file=None, traffic_d
     assets = output / "assets"
     default = release.data["site"]["default_locale"]
     routes, contact, pages = {}, {}, {}
+    stylesheet = Path(portal.__file__).with_name("style.css").read_text(encoding="utf-8")
     for locale in release.locales:
         localized = release.data.get("search", {}).get(locale, {})
         t = translations(locale)
@@ -50,6 +51,8 @@ def export(release, origin, output, name, aliases=(), state_file=None, traffic_d
             indexable = eligible(release.data, locale, route)
             routes[path] = indexable
             context = dict(origin=origin, indexable=True, login_ready=False, click_tracking=bool(traffic_db))
+            if route == "home":
+                context["inline_css"] = stylesheet
             if path == f"/{default}/home":
                 context["verification"] = verification
             html = portal.render(release.site, release.data, locale, route, {}, public=context)
@@ -59,7 +62,7 @@ def export(release, origin, output, name, aliases=(), state_file=None, traffic_d
 
     for path, content in release.figures.items():
         write(assets / "media" / release.site / path, content)
-    write(assets / "style.css", Path(portal.__file__).with_name("style.css").read_bytes())
+    write(assets / "style.css", stylesheet)
     write(assets / "home-slideshow.js", Path(portal.__file__).with_name("home-slideshow.js").read_bytes())
     for path, content in seo.icon_files(release.data["site"]).items():
         write(assets / path, content)
