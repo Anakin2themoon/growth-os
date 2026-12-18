@@ -83,12 +83,12 @@ async function route(request, env) {
       url.protocol = "https:";
       return redirect(url.href, 308);
     }
-    const path = url.pathname;
+    // Serve the canonical homepage in the first response on slow connections.
+    const path = url.pathname === "/" ? "/" + config.default + "/home" : url.pathname;
     const { method } = request;
     if (method !== "GET" && method !== "HEAD") {
       return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
     }
-    if (path === "/") return redirect("/" + config.default + "/home", 302);
     if (path === "/healthz") {
       return new Response(method === "HEAD" ? null : '{"status":"ok"}', {
         headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "X-Robots-Tag": "noindex" },
